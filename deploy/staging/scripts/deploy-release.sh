@@ -12,6 +12,8 @@ sha256sum -c afisha-release.tgz.sha256 >/dev/null
 cd "$staging_dir"
 [[ -f .env.staging && -f secrets/staging.htpasswd && -f docker-compose.staging.yml ]]
 [[ $(stat -c '%a' .env.staging) == 600 ]]
+# Bind-mounted into the container; nginx runs as a non-root user and must be able to read the hash.
+[[ $(stat -c '%a' secrets/staging.htpasswd) =~ ^[0-7][0-7][4-7]$ ]]
 set -a; . ./.env.staging; set +a
 [[ "$COMPOSE_PROJECT_NAME" == afisha-staging && "$STAGING_BIND" == 127.0.0.1 ]]
 [[ "$BACKEND_IMAGE" == afisha-staging/backend:* && "$PUBLIC_IMAGE" == afisha-staging/public:* && "$NGINX_IMAGE" == afisha-staging/nginx:* ]]

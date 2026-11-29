@@ -13,4 +13,6 @@ sed -e "s/REPLACE_WITH_COMMIT_SHA/$sha/" \
     -e "s/^SECRET_KEY=.*/SECRET_KEY=$(r 32)/" \
     -e "s/^ADMIN_PASSWORD=.*/ADMIN_PASSWORD=$admin/" .env.staging.example > .env.staging
 printf '%s:%s\n' "$user" "$(openssl passwd -apr1 "$gate")" > secrets/staging.htpasswd
+# Only a salted hash; the container's nginx user must read it. secrets/ stays 700.
+chmod 644 secrets/staging.htpasswd
 echo "gate login: $user / $gate"; echo "admin login: staging-admin / $admin"
