@@ -1,0 +1,80 @@
+name: Deploy staging (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit_sha:
+        description: Full approved SHA already on master with successful Application checks
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: afisha-staging-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/master'
+    environment: staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      SHA: ${{ inputs.commit_sha }}
+      GH_TOKEN: ${{ github.token }}
+      STAGING_HOST: ${{ secrets.HOST }}
+      STAGING_USER: ${{ secrets.USERNAME }}
+      SSH_KEY: ${{ secrets.STAGING_SSH_PRIVATE_KEY }}
+      SSH_KNOWN_HOSTS: ${{ secrets.STAGING_SSH_KNOWN_HOSTS }}
+      STAGING_DIR: ${{ vars.STAGING_DIR }}
+      STAGING_GATE_USER: ${{ secrets.STAGING_GATE_USER }}
+      STAGING_GATE_PASSWORD: ${{ secrets.STAGING_GATE_PASSWORD }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Validate SHA, CI and deployment prerequisites
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          git fetch --no-tags origin master
+          git cat-file -e "$SHA^{commit}"
+          git merge-base --is-ancestor "$SHA" origin/master
+          [[ "$STAGING_HOST" =~ ^[A-Za-z0-9.-]+$ ]]
+          [[ "$STAGING_USER" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]]
+          [[ "$STAGING_GATE_USER" =~ ^[A-Za-z_][A-Za-z0-9_-]*$ ]]
+          [[ "$STAGING_DIR" =~ ^/[A-Za-z0-9/_-]+$ ]]
+          [[ -n "$SSH_KEY" && -n "$SSH_KNOWN_HOSTS" && -n "$STAGING_GATE_USER" && -n "$STAGING_GATE_PASSWORD" ]]
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/backend-ci.yml/runs?head_sha=$SHA&per_page=100")
+          jq -e --arg sha "$SHA" '[.workflow_runs[] | select(.head_sha == $sha and .event == "push" and .conclusion == "success")] | length > 0' <<< "$runs"
+          git checkout --detach "$SHA"
+      - name: Build linux/amd64 images on runner
+        run: |
+          set -euo pipefail
+          deploy/staging/scripts/build-images.sh "$SHA" --platform linux/amd64
+          docker save "afisha-staging/backend:$SHA" "afisha-staging/public:$SHA" "afisha-staging/nginx:$SHA" | gzip -1 > /tmp/afisha-release.tgz
+          (cd /tmp && sha256sum afisha-release.tgz > afisha-release.tgz.sha256)
+          tar -czf /tmp/afisha-staging-config.tgz -C deploy/staging docker-compose.staging.yml scripts/backup.sh scripts/deploy-release.sh scripts/deploy-smoke.sh
+      - name: Verify pinned SSH host and transfer release
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          install -d -m 700 "$HOME/.ssh"
+          printf '%s\n' "$SSH_KEY" > "$HOME/.ssh/staging_key"
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > "$HOME/.ssh/known_hosts"
+          chmod 600 "$HOME/.ssh/staging_key" "$HOME/.ssh/known_hosts"
+          ssh-keygen -y -f "$HOME/.ssh/staging_key" >/dev/null
+          ssh-keygen -F "$STAGING_HOST" -f "$HOME/.ssh/known_hosts" >/dev/null
+          opts=(-i "$HOME/.ssh/staging_key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$HOME/.ssh/known_hosts" -o ConnectTimeout=10)
+          remote="/tmp/afisha-staging-$SHA"
+          ssh "${opts[@]}" "$STAGING_USER@$STAGING_HOST" "mkdir -m 700 '$remote'"
+          scp "${opts[@]}" /tmp/afisha-release.tgz /tmp/afisha-release.tgz.sha256 /tmp/afisha-staging-config.tgz "$STAGING_USER@$STAGING_HOST:$remote/"
+          ssh "${opts[@]}" "$STAGING_USER@$STAGING_HOST" "tar -xzf '$remote/afisha-staging-config.tgz' -C '$remote'"
+          printf '%s\n' "$STAGING_GATE_PASSWORD" | ssh "${opts[@]}" "$STAGING_USER@$STAGING_HOST" \
+            "bash '$remote/scripts/deploy-release.sh' '$SHA' '$STAGING_DIR' '$remote' '$STAGING_GATE_USER'"
+          ssh "${opts[@]}" "$STAGING_USER@$STAGING_HOST" "rm -rf '$remote'"

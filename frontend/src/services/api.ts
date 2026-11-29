@@ -10,7 +10,10 @@ const api = axios.create({
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('access_token');
   if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+    const header = process.env.REACT_APP_STAGING_BASIC_GATE === 'true'
+      ? 'X-Afisha-Admin-Authorization'
+      : 'Authorization';
+    config.headers[header] = `Bearer ${token}`;
   }
   return config;
 });

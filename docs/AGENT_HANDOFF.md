@@ -807,3 +807,9 @@ GitHub-коммиты и файлы на личном Mac не синхрони�
 ## Staging-окружение (infra/staging-environment)
 
 Изолированный Compose-проект подготовлен в `deploy/staging/` (README внутри): закрытый доступ Basic Auth, noindex, РСЯ выключена, сети/тома/БД собственные, Alembic до head образа (сейчас 0009). Проверен локально на временном стеке; на сервер не разворачивался, Caddy/DNS не менялись. Блокеры: сервер с достаточными ресурсами, домен/HTTPS, способ закрытого доступа, доверие proxy Caddy→Nginx, merge PR-18 (0010).
+
+2026-11-29, follow-up от `ff9d89a` после merge PR #38: staging Basic теперь обязателен и
+для `/api/*`, CRA JWT передаётся через отдельный заголовок. Ручной workflow
+деплоя и CI smoke подготовлены; до merge/deploy требуется новый CI и проверка
+временного staging stack. Нужны дополнительные SSH/gate secrets и GitHub
+Environment reviewers; см. `deploy/staging/README.md` и `CADDY_INGRESS_PLAN.md`.

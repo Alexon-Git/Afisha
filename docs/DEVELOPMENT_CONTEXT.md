@@ -1026,3 +1026,11 @@ capabilities контейнеру не добавлялись.
 ## Staging-окружение (infra/staging-environment)
 
 Изолированный Compose-проект подготовлен в `deploy/staging/` (README внутри): закрытый доступ Basic Auth, noindex, РСЯ выключена, сети/тома/БД собственные, Alembic до head образа (сейчас 0009). Проверен локально на временном стеке; на сервер не разворачивался, Caddy/DNS не менялись. Блокеры: сервер с достаточными ресурсами, домен/HTTPS, способ закрытого доступа, доверие proxy Caddy→Nginx, merge PR-18 (0010).
+
+2026-11-29, follow-up к уже merged PR #38: устранён обход Basic Auth через произвольный Bearer
+на `/api/*`. Staging CRA передаёт JWT отдельным заголовком после Basic-проверки;
+Nginx восстанавливает Authorization для FastAPI. Добавлены изолированный CI smoke
+и ручной deploy workflow с SHA/CI gate, pinned SSH, backup и консервативным
+rollback. На VPS не запускалось; Docker daemon локально недоступен. Для первого
+запуска нужны staging Environment с reviewers, SSH key/known_hosts, gate secrets,
+STAGING_DIR, выделенный сервер и согласованный Caddy ingress.

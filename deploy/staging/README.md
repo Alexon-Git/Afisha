@@ -32,10 +32,11 @@ backup, restore-check), `tests/staging-smoke.sh`.
 
 ## Доступ
 
-Весь сайт, включая `/admin` и `/api`, закрыт Basic Auth. Исключение: запросы `/api/*`
-с заголовком `Authorization: Bearer …` (кроме `/api/auth/login`) пропускаются, потому
-что SPA передаёт JWT именно так. JWT проверяет FastAPI, поддельный токен получает 401.
-Это не заменяет VPN/IP-ограничение; решение о способе доступа за владельцем.
+Весь сайт, включая **каждый** `/api/*`, закрыт Basic Auth. Наличие `Bearer` или
+`X-Afisha-Admin-Authorization` само по себе доступ не открывает. Staging-сборка CRA
+передаёт JWT во втором заголовке; после Basic-проверки Nginx передаёт его FastAPI
+как `Authorization`. Обычная production-сборка CRA продолжает использовать Bearer.
+Для внешнего доступа необходим HTTPS; предпочтителен дополнительный VPN/Tailscale.
 
 ## Запуск (локально или на сервере, шаги те же)
 
@@ -58,6 +59,27 @@ GATE_USER=tester GATE_PASS=<пароль> tests/staging-smoke.sh
 Секреты лежат только в `.env.staging` и `secrets/` (оба в `.gitignore`, права 600).
 
 ## Обновление
+
+Ручной GitHub Actions workflow `.github/workflows/staging-deploy.yml` подготовлен,
+но не запускается без защищённого GitHub Environment `staging` (required reviewers),
+SSH-ключа, закреплённого `known_hosts`, gate-credentials и `STAGING_DIR`. Он принимает
+полный SHA из `master` только после успешного `Application checks` на том же SHA.
+`HOST`, `USERNAME`, `PASSWORD` уже добавлены владельцем; `PASSWORD` workflow не использует.
+Дополнительно нужны secrets `STAGING_SSH_PRIVATE_KEY`, `STAGING_SSH_KNOWN_HOSTS`,
+`STAGING_GATE_USER`, `STAGING_GATE_PASSWORD`; environment variable `STAGING_DIR`
+(абсолютный путь к `deploy/staging` на выделенном staging-сервере). Значение
+`STAGING_SSH_KNOWN_HOSTS` следует получить и сверить по независимому каналу, а не
+доверять первому `ssh-keyscan`. На сервере заранее должны быть приватная
+`.env.staging` с правами 600, `secrets/staging.htpasswd`, работающий отдельный
+staging Compose-проект и Docker/Compose; SSH-пользователь должен иметь только
+необходимый доступ к этому проекту и Docker. Первый Run workflow возможен после
+проверки этих условий и плана ingress в `CADDY_INGRESS_PLAN.md`.
+
+Workflow собирает linux/amd64 на runner, сверяет SHA256 архива на сервере,
+создаёт backup, затем обновляет только staging. Smoke после запуска проверяет
+Basic gate, публичные маршруты и API. При сбое и неизменной ревизии Alembic
+возвращаются старые образы; если ревизия изменилась или неизвестна, сервисы
+остаются остановленными для восстановления из backup без `alembic downgrade`.
 
 1. `scripts/backup.sh`, скопировать каталог бэкапа за пределы хоста.
 2. Собрать и загрузить новые образы, поменять три `*_IMAGE` в `.env.staging`.

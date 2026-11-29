@@ -4,6 +4,8 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY frontend/ ./
 ENV PUBLIC_URL=/admin
+ARG REACT_APP_STAGING_BASIC_GATE=false
+ENV REACT_APP_STAGING_BASIC_GATE=${REACT_APP_STAGING_BASIC_GATE}
 RUN npm run build
 
 FROM nginx:1.30.7-alpine@sha256:caf4e1e032a20f9c3c5e28fc7f25ffd768ad8677b4975c54193075997b3a97e3
