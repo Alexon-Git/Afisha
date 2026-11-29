@@ -111,8 +111,8 @@ services:
     volumes:
       - uploads:/srv/uploads:ro
       - ${STAGING_HTPASSWD:?}:/etc/nginx/secrets/staging.htpasswd:ro
-    healthcheck:   # health is behind the gate; a Bearer-shaped header passes it, backend ignores it
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "--header=Authorization: Bearer healthcheck", "http://127.0.0.1:8080/api/health"]
+    healthcheck:   # Check Nginx locally; /api/health is intentionally gated.
+      test: ["CMD-SHELL", "wget -S -O /dev/null http://127.0.0.1:8080/api/health 2>&1 | grep -q ' 401 '"]
       interval: 10s
       timeout: 3s
       retries: 6

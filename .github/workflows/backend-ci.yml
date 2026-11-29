@@ -123,3 +123,40 @@ jobs:
           python -m unittest discover -s deploy/tests -p test_gateway_isolation.py -v
       - name: Build and smoke FastAPI, Next.js and Nginx with CRA
         run: bash deploy/tests/gateway-smoke.sh --context default
+
+  staging-gate-smoke:
+    needs: [backend-tests, admin-tests, public-tests]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+      - name: Build and smoke isolated staging gate
+        shell: bash
+        run: |
+          set -euo pipefail
+          sha=$(git rev-parse HEAD)
+          deploy/staging/scripts/build-images.sh "$sha" --platform linux/amd64
+          cd deploy/staging
+          umask 077
+          GATE_USER=ci
+          GATE_PASS=$(openssl rand -hex 16)
+          export GATE_USER GATE_PASS
+          python3 - "$sha" <<'PY'
+          from pathlib import Path
+          import secrets, sys
+          s = Path('.env.staging.example').read_text()
+          s = s.replace('REPLACE_WITH_COMMIT_SHA', sys.argv[1])
+          s = s.replace('COMPOSE_PROJECT_NAME=afisha-staging', 'COMPOSE_PROJECT_NAME=afisha-ci-staging')
+          for key in ('POSTGRES_PASSWORD', 'SECRET_KEY', 'ADMIN_PASSWORD'):
+              s = s.replace(f'{key}=GENERATED', f'{key}={secrets.token_hex(24)}')
+          Path('.env.staging').write_text(s)
+          PY
+          mkdir -m 700 secrets
+          printf 'ci:%s\n' "$(openssl passwd -apr1 "$GATE_PASS")" > secrets/staging.htpasswd
+          C=(docker compose --env-file .env.staging -f docker-compose.staging.yml)
+          trap '"${C[@]}" down --remove-orphans >/dev/null 2>&1 || true' EXIT
+          "${C[@]}" config -q
+          "${C[@]}" up -d --wait
+          bash tests/staging-smoke.sh

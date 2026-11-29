@@ -11,7 +11,7 @@ git archive "$sha" | tar -x -C "$tmp"
 b() { docker build ${platform[@]+"${platform[@]}"} "$@"; }
 b -t "afisha-staging/backend:$sha" "$tmp/backend"
 b --build-arg NEXT_PUBLIC_API_BASE=/api -t "afisha-staging/public:$sha" "$tmp/public"
-b -f "$tmp/deploy/nginx/Dockerfile" -t "afisha-staging/nginx-base:$sha" "$tmp"
+b -f "$tmp/deploy/nginx/Dockerfile" --build-arg REACT_APP_STAGING_BASIC_GATE=true -t "afisha-staging/nginx-base:$sha" "$tmp"
 b -f "$tmp/deploy/staging/nginx/Dockerfile" --build-arg "BASE_IMAGE=afisha-staging/nginx-base:$sha" \
   -t "afisha-staging/nginx:$sha" "$tmp"
 cat <<OUT
