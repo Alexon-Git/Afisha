@@ -1,344 +1,204 @@
 #!/usr/bin/env bash
 set -euo pipefail
-# Exercises bootstrap-release.sh against throwaway stubs. No Docker daemon and no
-# network are required: docker, the checksum tool and the resource files are shadowed,
-# and the script's /proc reads are redirected at a copy of the script.
 root=$(cd "$(dirname "$0")/../.." && pwd)
-script=$root/staging/scripts/bootstrap-release.sh
+script="$root/staging/scripts/bootstrap-release.sh"
 tmp=$(mktemp -d)
-trap 'rm -rf "$tmp" /tmp/afisha-staging-*' EXIT
-mkdir -p "$tmp/bin" "$tmp/proc" "$tmp/srv/secrets" "$tmp/state"
-export PATH="$tmp/bin:$PATH"
-
-sha=0123456789abcdef0123456789abcdef01234567
-pass=0; fail=0
-
-assert_contains() {
-  if grep -Fq -- "$1" "$2"; then
-    pass=$((pass + 1))
-  else
-    printf 'FAIL: expected "%s" in %s\n' "$1" "$2" >&2
-    fail=$((fail + 1))
-  fi
-}
-
-assert_absent() {
-  if grep -Fq -- "$1" "$2"; then
-    printf 'FAIL: unexpected "%s" in %s\n' "$1" "$2" >&2
-    fail=$((fail + 1))
-  else
-    pass=$((pass + 1))
-  fi
-}
-
-cat > "$tmp/bin/sha256sum" <<'EOF'
-#!/bin/sh
-exit 0
-EOF
-cat > "$tmp/bin/ss" <<'EOF'
-#!/bin/sh
-exit 0
-EOF
-cat > "$tmp/bin/nproc" <<'EOF'
-#!/bin/sh
-echo 1
-EOF
-cat > "$tmp/bin/python3" <<'EOF'
-#!/bin/sh
-exit 0
-EOF
-cat > "$tmp/bin/cmp" <<'EOF'
-#!/bin/sh
-# Real cmp: compare two files. Files are arguments after any flags.
-while [ $# -gt 0 ]; do
-  case "$1" in
-    -s) shift ;;  # silent mode
-    -*) shift ;;
-    *) break ;;
-  esac
-done
-if [ $# -lt 2 ]; then exit 1; fi
-cmp_real "$1" "$2"
-EOF
-# macOS cmp is at /usr/bin/cmp, Linux at /bin/cmp. Use basename for portability.
-sed -i.bak 's/cmp_real/\/usr\/bin\/cmp/g; s/\/usr\/bin\/cmp/$(command -v cmp)/g' "$tmp/bin/cmp" 2>/dev/null || true
-# Actually, simpler: inline the real cmp check.
-cat > "$tmp/bin/cmp" <<'EOF'
-#!/bin/sh
-# Compare two files byte-for-byte. If they differ, exit 1; if same, exit 0.
-silent=false
-while [ $# -gt 0 ]; do
-  case "$1" in
-    -s) silent=true; shift ;;
-    -*) shift ;;
-    *) break ;;
-  esac
-done
-[ $# -eq 2 ] || exit 1
-if [ ! -f "$1" ] || [ ! -f "$2" ]; then exit 1; fi
-# Use od to dump hex and compare.
-f1_hash=$(od -An -tx1 < "$1" | tr -d ' \n')
-f2_hash=$(od -An -tx1 < "$2" | tr -d ' \n')
-if [ "$f1_hash" = "$f2_hash" ]; then
-  exit 0
-else
-  [ "$silent" = true ] || echo "files differ"
-  exit 1
-fi
-EOF
-# State files (written by the test, read by the stubs): tables, applied, head,
-# migrate-state, up-rc, existing-project, oom, other-ps.
-cat > "$tmp/bin/docker" <<EOF
-#!/bin/sh
-printf '%s\n' "\$*" >> "$tmp/docker.log"
-case "\$1" in
-  image) exit 0 ;;
-  events) cat "$tmp/state/oom" 2>/dev/null; exit 0 ;;
-  run) cat "$tmp/state/head"; exit 0 ;;
-  ps)
-    case " \$* " in
-      *"project=club-bot"*) cat "$tmp/state/other-ps" 2>/dev/null; exit 0 ;;
-      *"project=afisha-staging"*) cat "$tmp/state/existing-project" 2>/dev/null; exit 0 ;;
-    esac
-    exit 0 ;;
-  compose) shift; exec "$tmp/bin/compose" "\$@" ;;
-esac
-exit 0
-EOF
-cat > "$tmp/bin/compose" <<EOF
-#!/bin/sh
-printf '%s\n' "compose \$*" >> "$tmp/docker.log"
-case " \$* " in
-  *" config -q "*) exit 0 ;;
-  *" exec -T db pg_isready"*) exit 0 ;;
-  *" exec -T db psql"*)
-      case " \$* " in
-        *information_schema*) cat "$tmp/state/tables"; exit 0 ;;
-      esac
-      cat "$tmp/state/applied"; exit 0 ;;
-  *" ps -a "*) cat "$tmp/state/migrate-state"; exit 0 ;;
-  *" up -d "*) rc=\$(cat "$tmp/state/up-rc"); exit "\$rc" ;;
-  *" stop "*) exit 0 ;;
-esac
-exit 0
-EOF
-chmod +x "$tmp/bin/"*
-
-write_resources() { # available_mib swap_used_mib disk_free_mib load
-  awk -v a="$1" 'BEGIN { printf "MemAvailable: %d kB\n", a*1024 }' > "$tmp/proc/meminfo"
-  awk -v s="$2" 'BEGIN { printf "SwapTotal: 524288 kB\nSwapFree: %d kB\n", (512-s)*1024 }' >> "$tmp/proc/meminfo"
-  # df -Pm output: columns are Filesystem 1M-blocks Used Available Capacity Mounted
-  printf 'Filesystem 1M-blocks Used Available Capacity Mounted\n/ %d 1 %d 1%% /\n' \
-    $((($3+1)*1024)) "$3" > "$tmp/proc/disk"
-  printf '%s 0 0 1/1 1\n' "$4" > "$tmp/proc/loadavg"
-}
-
-# Redirect the script's host reads at the stubs, leaving logic untouched.
-sed -e "s|/proc/meminfo|$tmp/proc/meminfo|g" -e "s|/proc/loadavg|$tmp/proc/loadavg|g" \
-    -e "s|df -Pm /|cat $tmp/proc/disk|" \
-    -e "s|\"\$(dirname \"\$0\")/deploy-smoke.sh\"|$tmp/bin/deploy-smoke.sh|" "$script" > "$tmp/wrapped"
-chmod +x "$tmp/wrapped"
-
-reset_state() {
-  printf '0\n' > "$tmp/state/tables"
-  printf '0009\n' > "$tmp/state/applied"
-  printf '0009\n' > "$tmp/state/head"
-  printf 'migrate exited\n' > "$tmp/state/migrate-state"
-  printf '0\n' > "$tmp/state/up-rc"
-  : > "$tmp/state/oom"
-  : > "$tmp/state/other-ps"
-  rm -f "$tmp/state/existing-project"
-  : > "$tmp/docker.log"
-  # Restore default docker/compose stubs in case they were modified.
-  cat > "$tmp/bin/docker" <<EOF
-#!/bin/sh
-printf '%s\n' "\$*" >> "$tmp/docker.log"
-case "\$1" in
-  image) exit 0 ;;
-  events) cat "$tmp/state/oom" 2>/dev/null; exit 0 ;;
-  run) cat "$tmp/state/head"; exit 0 ;;
-  ps)
-    case " \$* " in
-      *"project=club-bot"*) cat "$tmp/state/other-ps" 2>/dev/null; exit 0 ;;
-      *"project=afisha-staging"*) cat "$tmp/state/existing-project" 2>/dev/null; exit 0 ;;
-    esac
-    exit 0 ;;
-  compose) shift; exec "$tmp/bin/compose" "\$@" ;;
-esac
-exit 0
-EOF
-  cat > "$tmp/bin/compose" <<EOF
-#!/bin/sh
-printf '%s\n' "compose \$*" >> "$tmp/docker.log"
-case " \$* " in
-  *" config -q "*) exit 0 ;;
-  *" exec -T db pg_isready"*) exit 0 ;;
-  *" exec -T db psql"*)
-      case " \$* " in
-        *information_schema*) cat "$tmp/state/tables"; exit 0 ;;
-      esac
-      cat "$tmp/state/applied"; exit 0 ;;
-  *" ps -a "*) cat "$tmp/state/migrate-state"; exit 0 ;;
-  *" up -d "*) rc=\$(cat "$tmp/state/up-rc"); exit "\$rc" ;;
-  *" stop "*) exit 0 ;;
-esac
-exit 0
-EOF
-  chmod +x "$tmp/bin/docker" "$tmp/bin/compose"
-}
-
-run_bootstrap() {
-  local rc=0
-  # Use the exact release_dir path that bootstrap expects.
-  release_dir="/tmp/afisha-staging-$sha"
-  mkdir -p "$release_dir"
-  touch "$release_dir/afisha-release.tgz.sha256"
-  printf '%s\n' gate-secret | bash "$tmp/wrapped" "$sha" "$tmp/srv" "$release_dir" gate-user club-bot \
-    >"$tmp/out" 2>"$tmp/err" || rc=$?
-  return "$rc"
-}
-
-printf 'COMPOSE_PROJECT_NAME=afisha-staging\nSTAGING_BIND=127.0.0.1\nSTAGING_PORT=18080\nSTAGING_INTERNAL_SUBNET=172.30.211.0/28\nSTAGING_NGINX_IP=172.30.211.2\nBACKEND_IMAGE=afisha-staging/backend:%s\nPUBLIC_IMAGE=afisha-staging/public:%s\nNGINX_IMAGE=afisha-staging/nginx:%s\n' \
-  "$sha" "$sha" "$sha" > "$tmp/srv/.env.staging"
+sha=$(openssl rand -hex 20)
+release_dir="/tmp/afisha-staging-$sha"
+trap 'rm -rf "$tmp" "$release_dir"' EXIT  # only resources made by this test
+mkdir -p "$tmp/bin" "$tmp/srv/secrets" "$tmp/dockerroot" "$tmp/proc" "$release_dir"
+printf 'fake image archive\n' | gzip > "$release_dir/afisha-release.tgz"
+python3 - "$release_dir" <<'PY'
+from pathlib import Path
+import hashlib, sys
+p=Path(sys.argv[1])/'afisha-release.tgz'
+(p.parent/'afisha-release.tgz.sha256').write_text(hashlib.sha256(p.read_bytes()).hexdigest()+'  afisha-release.tgz\n')
+PY
+printf 'COMPOSE_PROJECT_NAME=afisha-staging\nSTAGING_BIND=127.0.0.1\nSTAGING_PORT=18080\nSTAGING_INTERNAL_SUBNET=172.30.211.0/28\nSTAGING_DYNAMIC_RANGE=172.30.211.8/29\nSTAGING_NGINX_IP=172.30.211.2\nBACKEND_IMAGE=afisha-staging/backend:%s\nPUBLIC_IMAGE=afisha-staging/public:%s\nNGINX_IMAGE=afisha-staging/nginx:%s\n' "$sha" "$sha" "$sha" > "$tmp/srv/.env.staging"
 chmod 600 "$tmp/srv/.env.staging"
-printf 'ci:hash\n' > "$tmp/srv/secrets/staging.htpasswd"
-chmod 644 "$tmp/srv/secrets/staging.htpasswd"
+printf 'ci:hash\n' > "$tmp/srv/secrets/staging.htpasswd"; chmod 644 "$tmp/srv/secrets/staging.htpasswd"
 printf 'services: {}\n' > "$tmp/srv/docker-compose.staging.yml"
-printf '#!/bin/sh\necho smoke-ok\n' > "$tmp/bin/deploy-smoke.sh"
-chmod +x "$tmp/bin/deploy-smoke.sh"
-
-# 1. Healthy host, empty database: every stage runs and bootstrap reports success.
-reset_state
-write_resources 500 200 3000 0.2
-if run_bootstrap; then
-  assert_contains "staging bootstrap passed" "$tmp/out"
-  assert_contains "pre-start: available=500MiB" "$tmp/out"
-  assert_contains "up -d --no-deps db" "$tmp/docker.log"
-  assert_contains "up -d --no-deps nginx" "$tmp/docker.log"
-else
-  printf 'FAIL: scenario 1 (success path) returned non-zero\n' >&2
-  fail=$((fail + 1))
-fi
-
-# 2. Low available memory: stop before any compose up.
-reset_state
-write_resources 300 200 3000 0.2
-if run_bootstrap; then
-  printf 'FAIL: scenario 2 (low memory) succeeded unexpectedly\n' >&2
-  fail=$((fail + 1))
-else
-  pass=$((pass + 1))
-  assert_contains "resource floor not met" "$tmp/err"
-  assert_absent "up -d" "$tmp/docker.log"
-fi
-
-# 3. Swap already too full: stop before Docker.
-reset_state
-write_resources 500 400 3000 0.2
-if run_bootstrap; then
-  printf 'FAIL: scenario 3 (high swap) succeeded unexpectedly\n' >&2
-  fail=$((fail + 1))
-else
-  pass=$((pass + 1))
-  assert_contains "resource floor not met" "$tmp/err"
-fi
-
-# 4. Disk too low: stop before Docker.
-reset_state
-write_resources 500 200 1000 0.2
-if run_bootstrap; then
-  printf 'FAIL: scenario 4 (low disk) succeeded unexpectedly\n' >&2
-  fail=$((fail + 1))
-else
-  pass=$((pass + 1))
-  assert_contains "resource floor not met" "$tmp/err"
-fi
-
-# 5. A database that already has tables is refused and the stack is stopped.
-reset_state
-write_resources 500 200 3000 0.2
-printf '3\n' > "$tmp/state/tables"
-if run_bootstrap; then
-  printf 'FAIL: scenario 5 (non-empty DB) succeeded unexpectedly\n' >&2
-  fail=$((fail + 1))
-else
-  pass=$((pass + 1))
-  assert_contains "database is not empty" "$tmp/err"
-  assert_contains " stop " "$tmp/docker.log"
-fi
-
-# 6. An existing staging project is refused outright.
-reset_state
-write_resources 500 200 3000 0.2
-printf 'abc123\n' > "$tmp/state/existing-project"
-if run_bootstrap; then
-  printf 'FAIL: scenario 6 (existing project) succeeded unexpectedly\n' >&2
-  fail=$((fail + 1))
-else
-  pass=$((pass + 1))
-  assert_contains "already exists" "$tmp/err"
-fi
-
-# 7. The other project's container set changes mid-run: bootstrap stops.
-reset_state
-write_resources 500 200 3000 0.2
-printf 'cafebabe Up\n' > "$tmp/state/other-ps"
-# After db stage, other-ps changes.
-cat > "$tmp/bin/compose" <<EOF
+printf 'MemAvailable: 614400 kB\nSwapTotal: 524288 kB\nSwapFree: 409600 kB\n' > "$tmp/proc/meminfo"
+printf 'pswpin 0\npswpout 0\n' > "$tmp/proc/vmstat"
+printf '0.1 0 0 1/1 1\n' > "$tmp/proc/loadavg"
+printf 'Filesystem 1M-blocks Used Available Capacity Mounted\n/dev/test 5000 100 4900 2%% /\n' > "$tmp/proc/disk"
+sed -e "s|/proc/meminfo|$tmp/proc/meminfo|g" -e "s|/proc/vmstat|$tmp/proc/vmstat|g" \
+    -e "s|/proc/loadavg|$tmp/proc/loadavg|g" -e "s|df -Pm \"\$docker_root\"|cat $tmp/proc/disk|g" \
+    -e "s|\"\$(dirname \"\$0\")/deploy-smoke.sh\"|$tmp/bin/deploy-smoke.sh|g" "$script" > "$tmp/wrapped"
+chmod +x "$tmp/wrapped"
+cat > "$tmp/bin/docker" <<'PY'
+#!/usr/bin/env python3
+import os, pathlib, sys, json
+s=pathlib.Path(os.environ['FAKE_STATE']); args=sys.argv[1:]
+def get(k, default=''):
+ p=s/k
+ return p.read_text().strip() if p.exists() else default
+def out(x): print(x); return 0
+def mark(x): (s/'log').open('a').write(x+'\n')
+mark('docker '+' '.join(args))
+if args[:1]==['info']: sys.exit(out(os.environ['FAKE_DOCKER_ROOT']))
+if args[:2]==['ps','-aq']:
+ sys.exit(out('existing-id') if get('existing')=='1' else 0)
+if args[:2]==['network','ls']:
+ if get('network_fail')=='1': sys.exit(1)
+ sys.exit(out('network-id') if get('subnet')=='1' else 0)
+if args[:2]==['network','inspect']:
+ sys.exit(out(json.dumps([{'Name':'conflict','IPAM':{'Config':[{'Subnet':'172.30.211.0/28'}]}}])) if get('subnet')=='1' else 0)
+if args[:2]==['image','inspect']:
+ sys.exit(1 if get('missing_image')=='1' else 0)
+if args[:1]==['events']:
+ sys.exit(out('club-bot') if get('oom_event')=='1' else 0)
+if args[:1]==['load']:
+ sys.exit(1 if get('load_fail')=='1' else 0)
+if args[:1]==['run']:
+ sys.exit(out(get('head','0009')+' (head)'))
+if args[:1]==['wait']:
+ sys.exit(out(get('migrate_exit','0')))
+if args[:1]==['inspect']:
+ name=args[-1]; stage=int(get('stage','0'))
+ if name in ('club-bot','club-caddy-1'):
+  if get('inspect_fail')==name: sys.exit(1)
+  if get('missing_'+name)=='1': sys.exit(1)
+  status='exited' if get('stopped_'+name)=='1' else 'running'
+  ident=('b' if name=='club-bot' else 'c')*64
+  if get('replace_'+name)=='1' and stage>=1: ident='d'*64
+  sys.exit(out(ident+' '+status))
+ if name=='migrate-id': sys.exit(out('exited '+get('migrate_exit','0')+' false'))
+ service=name.removesuffix('-id')
+ if get('health_fail')==service: sys.exit(out('exited unhealthy false'))
+ sys.exit(out('running healthy false'))
+if args[:1]==['compose']:
+ a=args[1:]
+ while a and a[0] not in ('config','up','ps','exec','stop'): a=a[1:]
+ if not a: sys.exit(1)
+ cmd=a[0]; mark('compose '+' '.join(a))
+ if cmd=='config': sys.exit(1 if get('config_fail')=='1' else 0)
+ if cmd=='ps':
+  if '-q' in a: sys.exit(out(a[-1]+'-id'))
+  sys.exit(0)
+ if cmd=='up':
+  service=a[-1]; (s/'stage').write_text(str(int(get('stage','0'))+1))
+  if get('post_start_pressure')=='1' and service=='db':
+   pathlib.Path(os.environ['FAKE_PROC_MEM']).write_text('MemAvailable: 102400 kB\nSwapTotal: 524288 kB\nSwapFree: 409600 kB\n')
+  if get('post_start_disk')=='1' and service=='db':
+   pathlib.Path(os.environ['FAKE_PROC_DISK']).write_text('Filesystem 1M-blocks Used Available Capacity Mounted\n/dev/test 5000 4900 100 98% /\n')
+  if get('swap_thrashing')=='1' and service=='db':
+   pathlib.Path(os.environ['FAKE_PROC_VM']).write_text('pswpin 20000\npswpout 20000\n')
+  sys.exit(1 if get('up_fail')==service else 0)
+ if cmd=='exec':
+  if 'pg_isready' in a: sys.exit(1 if get('pg_fail')=='1' else 0)
+  if 'psql' in a:
+   if get('psql_fail')=='1': sys.exit(1)
+   sql=a[-1]
+   sys.exit(out(get('tables','0') if 'pg_class' in sql else get('applied','0009')))
+ if cmd=='stop': sys.exit(0)
+sys.exit(1)
+PY
+cat > "$tmp/bin/sha256sum" <<'PY'
+#!/usr/bin/env python3
+import hashlib, pathlib, sys
+assert sys.argv[1]=='-c'
+for line in pathlib.Path(sys.argv[2]).read_text().splitlines():
+ digest, filename=line.split('  ',1)
+ if hashlib.sha256(pathlib.Path(filename).read_bytes()).hexdigest()!=digest: sys.exit(1)
+sys.exit(0)
+PY
+cat > "$tmp/bin/ss" <<'SH'
 #!/bin/sh
-printf '%s\n' "compose \$*" >> "$tmp/docker.log"
-case " \$* " in
-  *" up -d --no-deps db "*) printf 'deadbeef Up\n' > "$tmp/state/other-ps"; exit 0 ;;
-  *" config -q "*|*" exec -T db pg_isready "*|*" stop "*) exit 0 ;;
-  *" exec -T db psql"*)
-      case " \$* " in
-        *information_schema*) cat "$tmp/state/tables"; exit 0 ;;
-      esac
-      cat "$tmp/state/applied"; exit 0 ;;
-  *" ps -a "*) cat "$tmp/state/migrate-state"; exit 0 ;;
-esac
+[ "$(cat "$FAKE_STATE/port" 2>/dev/null)" = 1 ] && printf 'LISTEN\n'
 exit 0
-EOF
-if run_bootstrap; then
-  printf 'FAIL: scenario 7 (other project change) succeeded unexpectedly\n' >&2
-  fail=$((fail + 1))
-else
-  pass=$((pass + 1))
-  assert_contains "other project changed state" "$tmp/err"
-  assert_contains " stop " "$tmp/docker.log"
-fi
-
-# 8. Migration head mismatch: image has revision that differs from applied.
-reset_state
-write_resources 500 200 3000 0.2
-printf '00aa\n' > "$tmp/state/applied"   # applied revision
-printf '00bb\n' > "$tmp/state/head"      # image has different head
-if run_bootstrap; then
-  printf 'FAIL: scenario 8 (migration mismatch) succeeded unexpectedly\n' >&2
-  fail=$((fail + 1))
-else
-  pass=$((pass + 1))
-  assert_contains "migration head mismatch" "$tmp/err"
-  assert_contains " stop " "$tmp/docker.log"
-fi
-
-# 9. Smoke test fails: bootstrap stops but DB is left for inspection.
-reset_state
-write_resources 500 200 3000 0.2
-printf '#!/bin/sh\nexit 1\n' > "$tmp/bin/deploy-smoke.sh"
-chmod +x "$tmp/bin/deploy-smoke.sh"
-if run_bootstrap; then
-  printf 'FAIL: scenario 9 (smoke failure) succeeded unexpectedly\n' >&2
-  fail=$((fail + 1))
-else
-  pass=$((pass + 1))
-  assert_contains "bootstrap failed" "$tmp/err"
-  assert_contains " stop " "$tmp/docker.log"
-fi
-
-# Restore working smoke for remaining tests.
-printf '#!/bin/sh\necho smoke-ok\n' > "$tmp/bin/deploy-smoke.sh"
-chmod +x "$tmp/bin/deploy-smoke.sh"
-
-echo "bootstrap tests: $pass passed, $fail failed"
-[ "$fail" = 0 ]
+SH
+cat > "$tmp/bin/du" <<'SH'
+#!/bin/sh
+printf '1\t%s\n' "$2"
+SH
+cat > "$tmp/bin/nproc" <<'SH'
+#!/bin/sh
+printf '1\n'
+SH
+cat > "$tmp/bin/timeout" <<'SH'
+#!/bin/sh
+[ "$(cat "$FAKE_STATE/wait_timeout" 2>/dev/null)" = 1 ] && exit 124
+shift; "$@"
+SH
+cat > "$tmp/bin/deploy-smoke.sh" <<'SH'
+#!/bin/sh
+[ "$(cat "$FAKE_STATE/smoke_fail" 2>/dev/null)" != 1 ]
+SH
+chmod +x "$tmp/bin/"*
+export PATH="$tmp/bin:$PATH" FAKE_STATE="$tmp/state" FAKE_DOCKER_ROOT="$tmp/dockerroot"
+export FAKE_PROC_MEM="$tmp/proc/meminfo" FAKE_PROC_VM="$tmp/proc/vmstat" FAKE_PROC_DISK="$tmp/proc/disk"
+mkdir -p "$FAKE_STATE"
+passed=0
+reset() {
+ rm -f "$FAKE_STATE"/*
+ printf '0\n' > "$FAKE_STATE/stage"
+ printf '0\n' > "$FAKE_STATE/log"
+ printf 'MemAvailable: 614400 kB\nSwapTotal: 524288 kB\nSwapFree: 409600 kB\n' > "$tmp/proc/meminfo"
+ printf 'pswpin 0\npswpout 0\n' > "$tmp/proc/vmstat"
+ printf 'Filesystem 1M-blocks Used Available Capacity Mounted\n/dev/test 5000 100 4900 2%% /\n' > "$tmp/proc/disk"
+ python3 - "$release_dir" <<'PY'
+from pathlib import Path
+import hashlib, sys
+p=Path(sys.argv[1])/'afisha-release.tgz'
+(p.parent/'afisha-release.tgz.sha256').write_text(hashlib.sha256(p.read_bytes()).hexdigest()+'  afisha-release.tgz\n')
+PY
+}
+run() {
+ local rc=0
+ printf 'test-gate-password\n' | bash "$tmp/wrapped" "$sha" "$tmp/srv" "$release_dir" gate-user - > "$tmp/out" 2> "$tmp/err" || rc=$?
+ return "$rc"
+}
+check() { grep -Fq -- "$1" "$2" || { echo "FAIL: missing '$1' in $2" >&2; cat "$2" >&2; exit 1; }; }
+absent() { if grep -Fq -- "$1" "$2"; then echo "FAIL: unexpected '$1' in $2" >&2; exit 1; fi; }
+positive() {
+ local label=$1; reset
+ run || { echo "FAIL: $label should succeed" >&2; cat "$tmp/err" >&2; exit 1; }
+ check 'staging bootstrap passed' "$tmp/out"
+ absent 'compose stop' "$FAKE_STATE/log"
+ check 'compose up -d --no-deps nginx' "$FAKE_STATE/log"
+ passed=$((passed+1))
+}
+negative() {
+ local label=$1 marker=$2 cleanup=$3
+ if run; then echo "FAIL: $label should fail" >&2; exit 1; fi
+ check "$marker" "$tmp/err"
+ if [ "$cleanup" = yes ]; then check 'compose stop migrate nginx public backend db' "$FAKE_STATE/log"
+ else absent 'compose stop' "$FAKE_STATE/log"; fi
+ passed=$((passed+1))
+}
+positive 'healthy first install'
+reset; printf '1\n' > "$FAKE_STATE/existing"; negative 'existing staging' 'already exists' no; absent 'docker load' "$FAKE_STATE/log"
+reset; sed -i.bak 's/MemAvailable: 614400/MemAvailable: 102400/' "$tmp/proc/meminfo"; negative 'low memory' 'resource preflight failed' no
+reset; sed -i.bak 's/4900/100/' "$tmp/proc/disk"; negative 'low disk' 'resource preflight failed' no
+reset; sed -i.bak 's/SwapFree: 409600/SwapFree: 20480/' "$tmp/proc/meminfo"; negative 'swap shortage' 'resource preflight failed' no
+reset; printf '3.5 0 0 1/1 1\n' > "$tmp/proc/loadavg"; negative 'high load' 'excess load' no; printf '0.1 0 0 1/1 1\n' > "$tmp/proc/loadavg"
+reset; printf 'deadbeef  afisha-release.tgz\n' > "$release_dir/afisha-release.tgz.sha256"; negative 'bad checksum' 'invalid archive SHA256' no; absent 'docker load' "$FAKE_STATE/log"
+reset; printf '1\n' > "$FAKE_STATE/subnet"; negative 'subnet overlap' 'subnet overlaps' no; absent 'docker load' "$FAKE_STATE/log"
+reset; printf '1\n' > "$FAKE_STATE/port"; negative 'busy port' 'occupied' no
+for name in club-bot club-caddy-1; do
+ reset; printf '1\n' > "$FAKE_STATE/missing_$name"; negative "missing $name" 'missing, stopped' no
+ reset; printf '1\n' > "$FAKE_STATE/stopped_$name"; negative "stopped $name" 'missing, stopped' no
+done
+reset; printf '1\n' > "$FAKE_STATE/replace_club-bot"; negative 'replaced protected container' 'protected container ID or state changed' yes
+reset; printf '1\n' > "$FAKE_STATE/load_fail"; negative 'docker load failure' 'docker load failed' no
+reset; printf '1\n' > "$FAKE_STATE/pg_fail"; negative 'PostgreSQL unavailable' 'PostgreSQL not ready' yes
+reset; printf '1\n' > "$FAKE_STATE/tables"; negative 'nonempty DB' 'database is not empty' yes
+reset; printf '1\n' > "$FAKE_STATE/migrate_exit"; negative 'migration exit 1' 'migrate failed' yes; absent 'compose up -d --no-deps backend' "$FAKE_STATE/log"
+reset; printf 'bad-revision\n' > "$FAKE_STATE/applied"; negative 'revision mismatch' 'Alembic head mismatch' yes
+reset; printf 'backend\n' > "$FAKE_STATE/up_fail"; negative 'backend start' 'backend start failed' yes
+reset; printf 'public\n' > "$FAKE_STATE/up_fail"; negative 'public start' 'public start failed' yes
+reset; printf '1\n' > "$FAKE_STATE/smoke_fail"; negative 'smoke' 'staging smoke failed' yes
+reset; printf '1\n' > "$FAKE_STATE/psql_fail"; negative 'psql' 'DB query failed' yes
+reset; printf '1\n' > "$FAKE_STATE/missing_image"; negative 'missing image' 'missing backend image' no
+reset; printf '1\n' > "$FAKE_STATE/config_fail"; negative 'bad config' 'invalid Compose configuration' no
+reset; mkdir "$tmp/srv/.bootstrap.lock"; negative 'stale/concurrent bootstrap lock' 'another bootstrap is active' no; rmdir "$tmp/srv/.bootstrap.lock"
+reset; printf '1\n' > "$FAKE_STATE/network_fail"; negative 'network inspection failure' 'network' no
+reset; printf '1\n' > "$FAKE_STATE/post_start_pressure"; negative 'memory pressure after DB' 'resource pressure after after-db' yes
+reset; printf '1\n' > "$FAKE_STATE/post_start_disk"; negative 'disk pressure after DB' 'resource pressure after after-db' yes
+reset; printf '1\n' > "$FAKE_STATE/swap_thrashing"; negative 'swap I/O pressure after DB' 'swap thrashing after after-db' yes
+reset; printf '1\n' > "$FAKE_STATE/oom_event"; negative 'Docker OOM event' 'Docker OOM event' no
+reset; printf 'club-bot\n' > "$FAKE_STATE/inspect_fail"; negative 'Docker inspect failure' 'missing, stopped' no
+reset; printf '1\n' > "$FAKE_STATE/wait_timeout"; negative 'migrate timeout' 'migrate timeout' yes
+reset; printf 'nginx\n' > "$FAKE_STATE/up_fail"; negative 'Nginx start' 'nginx start failed' yes
+printf '%s bootstrap scenarios passed\n' "$passed"
