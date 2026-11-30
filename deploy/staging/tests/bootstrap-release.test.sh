@@ -25,7 +25,7 @@ printf '0.1 0 0 1/1 1\n' > "$tmp/proc/loadavg"
 printf 'Filesystem 1M-blocks Used Available Capacity Mounted\n/dev/test 5000 100 4900 2%% /\n' > "$tmp/proc/disk"
 sed -e "s|/proc/meminfo|$tmp/proc/meminfo|g" -e "s|/proc/vmstat|$tmp/proc/vmstat|g" \
     -e "s|/proc/loadavg|$tmp/proc/loadavg|g" -e "s|df -Pm \"\$docker_root\"|cat $tmp/proc/disk|g" \
-    -e "s|\"\$(dirname \"\$0\")/deploy-smoke.sh\"|$tmp/bin/deploy-smoke.sh|g" "$script" > "$tmp/wrapped"
+    -e "s|bash \"\$(dirname \"\$0\")/deploy-smoke.sh\"|bash $tmp/bin/deploy-smoke.sh|g" "$script" > "$tmp/wrapped"
 chmod +x "$tmp/wrapped"
 cat > "$tmp/bin/docker" <<'PY'
 #!/usr/bin/env python3

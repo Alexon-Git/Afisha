@@ -164,7 +164,7 @@ head_rev=$(docker run --rm --entrypoint alembic "afisha-staging/backend:$sha" he
 applied=$(C exec -T db psql -U afisha -d afisha_staging -tAc 'select version_num from alembic_version' | tr -d '[:space:]') || die 'Alembic revision query failed'
 [[ -n "$head_rev" && "$applied" == "$head_rev" ]] || die 'Alembic head mismatch'
 for service in backend public nginx; do start_service "$service"; done
-GATE_USER="$gate_user" GATE_PASS="$gate_password" "$(dirname "$0")/deploy-smoke.sh" || die 'staging smoke failed'
+GATE_USER="$gate_user" GATE_PASS="$gate_password" bash "$(dirname "$0")/deploy-smoke.sh" || die 'staging smoke failed'
 metrics after-smoke
 success=1
 rmdir "$lock_dir"
