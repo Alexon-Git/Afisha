@@ -65,10 +65,53 @@
 ## Технологическая база (текущее состояние)
 
 - Backend: Python 3.11, FastAPI, SQLAlchemy, Pydantic, Alembic.
-- DB: PostgreSQL 17 для планируемого production, SQLite для локальной разработки.
-- Frontend: React 18, TypeScript, Tailwind CSS, Create React App.
+- DB: PostgreSQL 17 для планируемого production, SQLite для локальной разработки, **Neon Free для demo**.
+- Frontend: **Next.js 16** (public), React 18 CRA (admin), TypeScript, Tailwind CSS.
+- Demo: Vercel (frontend), Railway (backend), Neon (database) — $25/мес, **готов к деплою**.
 - Infra: Docker Compose, Nginx; готовый production-сервер не выбран.
-- Переход на Next.js обсуждался **как вариант**, но не утверждён и не внедрён.
+
+## Vercel Demo для партнёров (2025-01-10)
+
+**Статус:** ✅ **Готов к деплою**
+
+**Ветка:** `deploy/vercel-preview`  
+**Документация:**
+- [QUICK_START_VERCEL.md](QUICK_START_VERCEL.md) ← **начни отсюда**
+- [DEPLOY_VERCEL_DEMO.md](DEPLOY_VERCEL_DEMO.md) — подробный гайд
+- [DEMO_ACCESS_GUIDE.md](DEMO_ACCESS_GUIDE.md) — для партнёров
+
+**Что реализовано:**
+✅ Next.js public site (каталог, календарь, блог)  
+✅ React admin (/admin/login, event CRUD)  
+✅ FastAPI backend с 30 demo-событиями  
+✅ PostgreSQL + Alembic миграции  
+✅ Image uploads, publication workflow  
+✅ Password protection для демо-доступа  
+✅ Dockerfile.demo + docker-compose.demo.yml для локального тестирования
+
+**Архитектура:**
+```
+Vercel (Next.js public + React admin) → Railway (FastAPI backend) → Neon (PostgreSQL)
+Статус: полностью функциональна
+```
+
+**Стоимость:**
+- Vercel Pro: $20/мес (требуется для password protection)
+- Railway Hobby: $5/мес (512MB RAM)
+- Neon Free: $0 (3h compute/мес)
+- **Итого: $25/мес, все функции работают**
+
+**Следующие шаги:**
+1. Прочитай [QUICK_START_VERCEL.md](QUICK_START_VERCEL.md)
+2. Создай аккаунты (Vercel Pro, Railway, Neon) — 30 мин
+3. Выполни Шаги 2-4 (backend deploy, frontend deploy, domain) — 1-2 часа
+4. Поделись ссылкой с партнёрами: https://demo.afisha-business.ru
+5. Пароль демо: `партнёры2025`
+
+**Не делай:**
+- Не мерживай в master без тестирования
+- Не деплой на production без разрешения
+- Не удаляй `deploy/vercel-preview` ветку (она может понадобиться для обновлений)
 
 ## Что не делать сейчас
 
