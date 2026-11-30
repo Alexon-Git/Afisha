@@ -813,3 +813,10 @@ GitHub-коммиты и файлы на личном Mac не синхрони�
 деплоя и CI smoke подготовлены; до merge/deploy требуется новый CI и проверка
 временного staging stack. Нужны дополнительные SSH/gate secrets и GitHub
 Environment reviewers; см. `deploy/staging/README.md` и `CADDY_INGRESS_PLAN.md`.
+
+2026-11-30, PR #40: подготовлен безопасный первый bootstrap на ветке
+`infra/staging-bootstrap` от `f36efaa`. 34 локальных сценария прошли; в CI
+добавлен настоящий изолированный Compose bootstrap, полный staging smoke,
+backup и restore-check. До нового CI это не подтверждённый результат на Linux.
+Нет SSH, deploy, merge и изменений VPS. Первый запуск остаётся отдельным
+ручным действием владельца после проверки условий в staging README.

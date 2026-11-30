@@ -136,6 +136,9 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          bash -n deploy/staging/scripts/bootstrap-release.sh deploy/staging/tests/bootstrap-release.test.sh
+          if command -v shellcheck >/dev/null; then shellcheck -S error deploy/staging/scripts/bootstrap-release.sh deploy/staging/tests/bootstrap-release.test.sh; fi
+          bash deploy/staging/tests/bootstrap-release.test.sh
           sha=$(git rev-parse HEAD)
           deploy/staging/scripts/build-images.sh "$sha" --platform linux/amd64
           cd deploy/staging
@@ -148,7 +151,6 @@ jobs:
           import secrets, sys
           s = Path('.env.staging.example').read_text()
           s = s.replace('REPLACE_WITH_COMMIT_SHA', sys.argv[1])
-          s = s.replace('COMPOSE_PROJECT_NAME=afisha-staging', 'COMPOSE_PROJECT_NAME=afisha-ci-staging')
           for key in ('POSTGRES_PASSWORD', 'SECRET_KEY', 'ADMIN_PASSWORD'):
               s = s.replace(f'{key}=GENERATED', f'{key}={secrets.token_hex(24)}')
           Path('.env.staging').write_text(s)
@@ -157,7 +159,27 @@ jobs:
           printf 'ci:%s\n' "$(openssl passwd -apr1 "$GATE_PASS")" > secrets/staging.htpasswd
           chmod 644 secrets/staging.htpasswd  # nginx user in the container must read the bind mount
           C=(docker compose --env-file .env.staging -f docker-compose.staging.yml)
-          trap '"${C[@]}" down --remove-orphans >/dev/null 2>&1 || true' EXIT
+          created_protected=()
+          cleanup() {
+            "${C[@]}" down --remove-orphans >/dev/null 2>&1 || true
+            for name in "${created_protected[@]}"; do docker rm -f "$name" >/dev/null 2>&1 || true; done
+          }
+          trap cleanup EXIT
           "${C[@]}" config -q
-          "${C[@]}" up -d --wait
+          release_dir="/tmp/afisha-staging-$sha"
+          mkdir -m 700 "$release_dir"
+          docker save "afisha-staging/backend:$sha" "afisha-staging/public:$sha" "afisha-staging/nginx:$sha" | gzip -1 > "$release_dir/afisha-release.tgz"
+          (cd "$release_dir" && sha256sum afisha-release.tgz > afisha-release.tgz.sha256)
+          docker run -d --name club-bot alpine:3.20 sleep 600 >/dev/null
+          created_protected+=(club-bot)
+          docker run -d --name club-caddy-1 alpine:3.20 sleep 600 >/dev/null
+          created_protected+=(club-caddy-1)
+          printf '%s\n' "$GATE_PASS" | bash scripts/bootstrap-release.sh "$sha" "$PWD" "$release_dir" "$GATE_USER" -
+          for service in db backend public nginx; do
+            cid=$("${C[@]}" ps -q "$service")
+            test "$(docker inspect --format '{{.State.Status}}' "$cid")" = running
+          done
           bash tests/staging-smoke.sh
+          bash scripts/backup.sh "$PWD/backups"
+          latest=$(ls -dt backups/*/ | head -1)
+          bash scripts/restore-check.sh "$latest"

@@ -38,21 +38,43 @@ backup, restore-check), `tests/staging-smoke.sh`.
 как `Authorization`. Обычная production-сборка CRA продолжает использовать Bearer.
 Для внешнего доступа необходим HTTPS; предпочтителен дополнительный VPN/Tailscale.
 
-## Запуск (локально или на сервере, шаги те же)
+## Первоначальная установка (только после отдельного разрешения на VPS)
+
+`staging-deploy.yml` обновляет **уже существующий** staging; первый запуск
+выполняется отдельно через `bootstrap-release.sh`. На VPS 4VPS с 1 vCPU,
+961 MiB RAM и 4.4 GiB свободного диска успех не гарантирован. Скрипт измеряет
+ресурсы, Docker filesystem, swap I/O, OOM и состояние `club-bot`/`club-caddy-1`
+до загрузки образов и между этапами. Если резерва нет, он прекращает установку.
+Порты 80/443 и конфигурацию Caddy он не меняет.
 
 ```bash
-# 1. На сборочной машине, из чистого коммита:
-deploy/staging/scripts/build-images.sh <full-sha> [--platform linux/amd64]
-docker save afisha-staging/{backend,public,nginx}:<sha> | gzip > release.tgz   # перенос без registry
-# 2. На целевой машине:
-docker load < release.tgz
-cd deploy/staging && scripts/init-env.sh <sha> tester     # один раз; печатает пароли в терминал
-# при необходимости отредактировать STAGING_* в .env.staging (подсеть, порт)
-scripts/preflight.sh
-C="docker compose --env-file .env.staging -f docker-compose.staging.yml"
-$C config -q && $C up -d
-GATE_USER=tester GATE_PASS=<пароль> tests/staging-smoke.sh
+# На отдельной сборочной машине, из утверждённого полного SHA (linux/amd64):
+deploy/staging/scripts/build-images.sh "$SHA" --platform linux/amd64
+docker save "afisha-staging/backend:$SHA" "afisha-staging/public:$SHA" "afisha-staging/nginx:$SHA" | gzip -1 > afisha-release.tgz
+sha256sum afisha-release.tgz > afisha-release.tgz.sha256
+# Передать архив, checksum и файлы deploy/staging по проверенному SSH-каналу.
+# Не публиковать архив или .env как GitHub artifact.
+
+# На VPS: каталог релиза строго /tmp/afisha-staging-$SHA (mode 700);
+# .env.staging и secrets/ существуют только в отдельном deploy/staging.
+cd /путь/к/deploy/staging
+scripts/init-env.sh "$SHA" tester    # один раз; пароли только в secrets/bootstrap-credentials.txt
+# Проверить .env.staging: отдельная подсеть, 127.0.0.1:18080, staging image tags.
+# Не запускать init-env.sh и не выводить пароли в логах Actions.
+read -r -s -p 'Basic gate password: ' GATE_PASS; echo
+printf '%s\n' "$GATE_PASS" | bash scripts/bootstrap-release.sh "$SHA" "$PWD" "/tmp/afisha-staging-$SHA" tester -
+unset GATE_PASS
+# Только после успешного bootstrap: backup и проверка восстановления.
+scripts/backup.sh "$PWD/backups"
+scripts/restore-check.sh "$(ls -dt backups/*/ | head -1)"
 ```
+
+Перед первым запуском подтвердить свободный порт 18080, отдельную подсеть Docker,
+read-only доступ к release checksum, права `.env.staging` 600 и htpasswd 644
+в закрытом каталоге `secrets` 700. `bootstrap-release.sh` откажет, если staging
+уже существует. Успешный запуск оставляет контейнеры работающими; ошибки после
+старта останавливают только staging, сохраняя тома, данные и образы. При ошибке
+миграции автоматический downgrade не выполняется. Снять backup также вне VPS.
 
 Открыть: `http://127.0.0.1:${STAGING_PORT}/`, браузер спросит логин/пароль доступа.
 Админка: `/admin/login` (`ADMIN_USERNAME`/`ADMIN_PASSWORD` из `.env.staging`).
@@ -128,9 +150,13 @@ docker stats --no-stream $($C ps -q)
 
 ## Что нужно для реального VPS
 
-Отдельный сервер или подтверждённое увеличение ресурсов (ориентир от 2 vCPU, 4 GiB RAM,
-30–40 GiB SSD; текущий VPS «Харизмы» 1 vCPU/1 GiB не подходит); домен и HTTPS; решение
-о способе закрытого доступа; для схемы Caddy → Nginx отдельная доработка доверия
+На текущем 4VPS возможен только осторожный пробный запуск после измерения
+реальных ресурсов: 1 vCPU, 961 MiB RAM, около 566 MiB MemAvailable, 511 MiB swap
+(около 203 MiB занято), 4.4 GiB диска на последней проверке владельца.
+`club-bot` и `club-caddy-1` должны остаться работающими. Если preflight или
+поэтапный контроль покажут нехватку ресурсов, остановить эксперимент и
+проверить фактические метрики до решения о тарифе. Для внешнего доступа нужны
+домен и HTTPS; для схемы Caddy → Nginx отдельная доработка доверия
 (`STAGING_BIND`, exact-IP trust Caddy в Nginx, очистка forged headers, проверка
 rate-limit `/admin/login`) и план изменения Caddy с откатом. Все эти шаги требуют
 отдельного согласования.

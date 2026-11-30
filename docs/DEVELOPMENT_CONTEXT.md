@@ -1034,3 +1034,12 @@ Nginx восстанавливает Authorization для FastAPI. Добавл�
 rollback. На VPS не запускалось; Docker daemon локально недоступен. Для первого
 запуска нужны staging Environment с reviewers, SSH key/known_hosts, gate secrets,
 STAGING_DIR, выделенный сервер и согласованный Caddy ingress.
+
+2026-11-30, PR #40 bootstrap (в работе): первая установка отделена от ручного
+workflow обновления. Preflight проверяет отдельный staging, точные running ID
+`club-bot`/`club-caddy-1`, ресурсный резерв, порт, сеть и SHA256 до `docker load`.
+Миграция требует exit 0 и совпадения Alembic head; на ошибке после запуска
+останавливаются только staging-сервисы, тома и данные сохраняются. Секреты
+`init-env.sh` сохраняет в приватный файл без вывода в терминал. CI запускает
+изолированный первоначальный bootstrap с реальными тестовыми контейнерами.
+VPS не затрагивался; локальный Docker daemon недоступен.
