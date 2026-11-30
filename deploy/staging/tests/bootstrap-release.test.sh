@@ -2,7 +2,8 @@
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 script="$root/staging/scripts/bootstrap-release.sh"
-tmp=$(mktemp -d)
+tmp="/tmp/afishabootstrap$(openssl rand -hex 12)"
+mkdir -m 700 "$tmp"
 sha=$(openssl rand -hex 20)
 release_dir="/tmp/afisha-staging-$sha"
 trap 'rm -rf "$tmp" "$release_dir"' EXIT  # only resources made by this test
@@ -153,13 +154,7 @@ check() { grep -Fq -- "$1" "$2" || { echo "FAIL: missing '$1' in $2" >&2; cat "$
 absent() { if grep -Fq -- "$1" "$2"; then echo "FAIL: unexpected '$1' in $2" >&2; exit 1; fi; }
 positive() {
  local label=$1; reset
- run || {
-   echo "FAIL: $label should succeed" >&2
-   cat "$tmp/out" "$tmp/err" "$FAKE_STATE/log" >&2
-   printf 'test-gate-password\n' | bash -x "$tmp/wrapped" "$sha" "$tmp/srv" "$release_dir" gate-user - > "$tmp/trace-out" 2> "$tmp/trace-err" || true
-   tail -80 "$tmp/trace-err" >&2
-   exit 1
- }
+ run || { echo "FAIL: $label should succeed" >&2; cat "$tmp/out" "$tmp/err" "$FAKE_STATE/log" >&2; exit 1; }
  check 'staging bootstrap passed' "$tmp/out"
  absent 'compose stop' "$FAKE_STATE/log"
  check 'compose up -d --no-deps nginx' "$FAKE_STATE/log"
