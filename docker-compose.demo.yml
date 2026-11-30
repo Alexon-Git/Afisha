@@ -1,0 +1,41 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: afisha_demo
+      POSTGRES_PASSWORD: demo_password_local
+      POSTGRES_DB: afisha_demo
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - postgres_demo_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U afisha_demo"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile.demo
+    environment:
+      DATABASE_URL: postgresql://afisha_demo:demo_password_local@postgres:5432/afisha_demo
+      SECRET_KEY: demo-secret-key-change-this-32chars-minimum
+      ADMIN_PASSWORD: demo_admin_2025_password
+      IS_DEMO: "true"
+      DEMO_PASSWORD: партнёры2025
+      CORS_ORIGINS: http://localhost:3001,http://localhost:3000
+      NOINDEX: "true"
+    ports:
+      - "127.0.0.1:8039:8039"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    volumes:
+      - ./static:/app/static
+
+volumes:
+  postgres_demo_data:

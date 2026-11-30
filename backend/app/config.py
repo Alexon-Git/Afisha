@@ -13,6 +13,12 @@ class Settings(BaseSettings):
     login_account_limit: int = Field(default=5, ge=1, le=1000)
     login_source_limit: int = Field(default=30, ge=1, le=10000)
     login_window_seconds: int = Field(default=900, ge=1, le=86400)
+    # Demo environment flags
+    is_demo: bool = False
+    demo_password: str = "demo"
+    # Neon connection pooling support
+    enable_connection_pooling: bool = False
+    max_pool_size: int = 10
 
     @field_validator("secret_key")
     @classmethod
