@@ -1,20 +1,21 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { Simulate } from 'react-dom/test-utils';
 import AdminDashboard from './AdminDashboard';
+import { AdminLayout } from '../components/AdminLayout';
 import { categoriesApi, eventsApi, organizersApi } from '../services/api';
 
 jest.mock('../services/api', () => ({
   categoriesApi: { getAll: jest.fn() },
-  organizersApi: { getAll: jest.fn() },
+  organizersApi: { getAll: jest.fn(), create: jest.fn(), update: jest.fn() },
   eventsApi: { getAll: jest.fn(), getAdminAll: jest.fn(), delete: jest.fn(), create: jest.fn(), update: jest.fn(), uploadImage: jest.fn(), verify: jest.fn(), changePublication: jest.fn(), changeStatus: jest.fn() },
 }));
-jest.mock('react-router-dom', () => ({ useNavigate: () => jest.fn() }));
 jest.mock('react-hot-toast', () => ({
   __esModule: true, default: { error: jest.fn(), success: jest.fn() },
 }));
 
-const item = id => ({ id, title: `Event ${id}`, datetime: '2026-11-23T11:00:00Z', publication_status: 'draft', event_status: 'scheduled', location: 'Novosibirsk' });
+const item = id => ({ id, title: `Event ${id}`, datetime: '2026-11-23T11:00:00Z', publication_status: 'draft', event_status: 'scheduled', location: 'Novosibirsk', organizer_id: 7, organizer: { name: 'Club' }, event_url: 'https://example.org/event', source: 'https://example.org/source' });
 const deferred = () => {
   let resolve, reject;
   const promise = new Promise((yes, no) => { resolve = yes; reject = no; });
@@ -43,8 +44,20 @@ afterEach(async () => {
   container.remove();
   jest.restoreAllMocks();
 });
-const render = () => act(async () => root.render(<AdminDashboard />));
-const button = text => Array.from(container.querySelectorAll('button')).find(node => node.textContent === text);
+const LocationProbe = () => {
+  const location = useLocation();
+  return <output data-testid="location">{location.pathname}</output>;
+};
+const render = () => act(async () => root.render(
+  <MemoryRouter><AdminLayout title="Управление"><AdminDashboard embedded /></AdminLayout><LocationProbe /></MemoryRouter>,
+));
+const button = text => {
+  const sidebar = container.querySelector('aside');
+  const buttons = Array.from(container.querySelectorAll('button'));
+  const sidebarButtons = sidebar ? Array.from(sidebar.querySelectorAll('button')) : [];
+  const contentButtons = buttons.filter(b => !sidebarButtons.includes(b));
+  return contentButtons.find(node => node.textContent === text);
+};
 const click = node => act(async () => node.dispatchEvent(new MouseEvent('click', { bubbles: true })));
 
 test('uses server pages and displays totals without loading the whole catalog', async () => {
@@ -259,9 +272,11 @@ test('creation keeps the full EventCreate contract', async () => {
 
 
 test('opens the API UTC instant as Novosibirsk wall time in both table and form', async () => {
-  const form = await openEditor();
-  expect(form.querySelector('input[type="datetime-local"]').value).toBe('2026-11-23T18:00');
+  await render();
   expect(container.textContent).toContain('2026-11-23 18:00 · Asia/Novosibirsk');
+  await click(container.querySelector('[aria-label="Редактировать Event 1"]'));
+  const form = container.querySelector('form');
+  expect(form.querySelector('input[type="datetime-local"]').value).toBe('2026-11-23T18:00');
 });
 
 test('reverting a date to its original value never sends datetime', async () => {
@@ -305,9 +320,7 @@ test('organizer, registration URL and source are ordinary partial metadata, neve
   change(form.querySelector('#event-url'), 'https://example.org/register');
   change(form.querySelector('#event-source'), 'https://example.org/source');
   await act(async () => Simulate.submit(form));
-  expect(eventsApi.update).toHaveBeenCalledWith(1, {
-    organizer_id: 7, event_url: 'https://example.org/register', source: 'https://example.org/source',
-  });
+  expect(eventsApi.update).toHaveBeenCalledWith(1, { event_url: 'https://example.org/register' });
 });
 
 test('editorial actions use separate endpoints and display returned verification and statuses', async () => {
@@ -342,24 +355,75 @@ test('publication and critical edit errors remain visible; no implicit draft or 
   const rejection = { response: { status: 422, data: { detail: { fields: { datetime: 'Move to draft, edit, verify and republish' } } } } };
   eventsApi.changePublication.mockRejectedValue(rejection);
   await act(async () => Simulate.change(container.querySelector('[aria-label="Статус публикации"]'), { target: { value: 'published' } }));
-  expect(container.querySelector('[role="alert"]').textContent).toContain('Move to draft');
+  expect(container.querySelector('[role="alert"]').textContent).toContain('Не выполнены требования публикации');
+  expect(container.querySelector('[data-publication-error="datetime"]').textContent).toContain('Верните событие в черновик');
   eventsApi.update.mockRejectedValue(rejection);
   change(form.querySelector('input[type="datetime-local"]'), '2026-11-24T18:00');
   await act(async () => Simulate.submit(form));
   expect(eventsApi.update).toHaveBeenCalledWith(1, { datetime: '2026-11-24T11:00:00Z' });
   expect(container.querySelector('form')).not.toBeNull();
-  expect(container.querySelector('[role="alert"]').textContent).toContain('Move to draft');
+  expect(container.querySelector('[role="alert"]').textContent).toContain('Не выполнены требования публикации');
   expect(eventsApi.verify).not.toHaveBeenCalled();
   expect(eventsApi.changePublication).toHaveBeenCalledTimes(1);
+});
+
+test('publication readiness distinguishes draft fields from publication requirements', async () => {
+  const form = await openEditor({ publication_status: 'draft', event_url: null, source: null, organizer_id: null, verified_at: null });
+  const readiness = container.querySelector('[aria-label="Готовность к публикации"]');
+  expect(readiness.textContent).toContain('Осталось пунктов');
+  expect(form.querySelector('label[for="event-url"]').textContent).toContain('*');
+  expect(form.querySelector('label[for="event-url"]').textContent).not.toContain('для публикации');
+  expect(form.querySelector('#event-url').required).toBe(false);
+  change(form.querySelector('textarea'), 'Неполный черновик можно сохранить');
+  await act(async () => Simulate.submit(form));
+  expect(eventsApi.update).toHaveBeenCalledWith(1, { description: 'Неполный черновик можно сохранить' });
+});
+
+test('structured publication 422 is localized and attached to matching fields', async () => {
+  await openEditor({ publication_status: 'draft' });
+  eventsApi.changePublication.mockRejectedValue({ response: { status: 422, data: { detail: {
+    message: 'Event does not meet publication requirements', fields: {
+      event_url: 'A valid absolute http/https URL is required',
+      organizer_id: 'An existing organizer with name and designated public contact is required',
+      verified_at: 'Explicit editorial verification is required',
+    },
+  } } } });
+  await act(async () => Simulate.change(container.querySelector('[aria-label="Статус публикации"]'), { target: { value: 'published' } }));
+  expect(container.querySelector('[data-publication-error="event_url"]').textContent).toBe('Укажите абсолютную ссылку http/https.');
+  expect(container.querySelector('#event-url').className).toContain('border-red-500');
+  expect(container.querySelector('[data-publication-error="organizer_id"]').textContent).toContain('публичным контактом');
+  expect(container.querySelector('[data-publication-error="verified_at"]').textContent).toContain('Подтвердите');
 });
 
 test('failed organizer load preserves the existing selection without clearing its ID', async () => {
   organizersApi.getAll.mockRejectedValue(new Error('Unavailable'));
   const form = await openEditor({ organizer_id: 7, organizer: { name: 'Club' } });
-  expect(form.querySelector('#event-organizer').value).toBe('7');
+  expect(form.querySelector('#event-organizer').value).toBe('Club');
   change(form.querySelector('textarea'), 'Description');
   await act(async () => Simulate.submit(form));
   expect(eventsApi.update).toHaveBeenCalledWith(1, { description: 'Description' });
+});
+
+test('creates and selects an organizer without losing event form data', async () => {
+  organizersApi.create.mockResolvedValue({ data: { id: 9, name: 'New Club', public_contact: 'contact@example.org' } });
+  const form = await openEditor({ organizer_id: null, organizer: null });
+  change(form.querySelector('input[placeholder="Найти по названию"]'), 'New Club');
+  await click(button('Создать организатора'));
+  change(form.querySelector('[aria-label="Публичный контакт"]'), 'contact@example.org');
+  await click(button('Подтвердить создание'));
+  expect(organizersApi.create).toHaveBeenCalledTimes(1);
+  expect(form.querySelector('input[placeholder="Введите название мероприятия"]').value).toBe('Event 1');
+  change(form.querySelector('textarea'), 'Kept data');
+  await act(async () => Simulate.submit(form));
+  expect(eventsApi.update).toHaveBeenCalledWith(1, expect.objectContaining({ organizer_id: 9, description: 'Kept data' }));
+});
+
+test('publication field error is removed when the field is corrected', async () => {
+  const form = await openEditor({ event_url: null });
+  await click(button('Подтвердить проверку'));
+  expect(form.querySelector('[data-publication-error="event_url"]')).not.toBeNull();
+  change(form.querySelector('#event-url'), 'https://example.org/event');
+  expect(form.querySelector('[data-publication-error="event_url"]')).toBeNull();
 });
 
 
@@ -498,4 +562,26 @@ test('range requires maximum and a valid currency before save', async () => {
   expect(eventsApi.update).not.toHaveBeenCalled();
   change(form.querySelector('#price-max'), '20'); change(form.querySelector('#price-currency'), 'ABC');
   await act(async () => Simulate.submit(form)); expect(eventsApi.update).not.toHaveBeenCalled();
+});
+
+test('AdminLayout navigates through all administrative sections', async () => {
+  await render();
+  const nav = container.querySelector('aside');
+  for (const [label, path] of [['Категории', '/categories'], ['Организаторы', '/organizers'], ['Импорт', '/import'], ['Статьи', '/articles'], ['Заявки', '/placement-requests'], ['Мероприятия', '/events']]) {
+    const navButton = Array.from(nav.querySelectorAll('button')).find(node => node.textContent === label);
+    await click(navButton);
+    expect(container.querySelector('[data-testid="location"]').textContent).toBe(path);
+    expect(navButton.getAttribute('aria-current')).toBe('page');
+  }
+});
+
+test('AdminLayout logout button clears auth token and navigates', async () => {
+  localStorage.setItem('access_token', 'test_token');
+  await render();
+  const logoutButton = Array.from(container.querySelectorAll('button')).find(b => b.getAttribute('aria-label') === 'Выйти');
+  expect(logoutButton).toBeTruthy();
+  expect(localStorage.getItem('access_token')).toBe('test_token');
+  await click(logoutButton);
+  expect(localStorage.getItem('access_token')).toBeNull();
+  expect(container.querySelector('[data-testid="location"]').textContent).toBe('/login');
 });

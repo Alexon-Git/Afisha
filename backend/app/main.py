@@ -9,7 +9,8 @@ from .models import category as _category_model  # noqa: F401
 from .models import article as _article_model  # noqa: F401
 from .models import event as _event_model  # noqa: F401
 from .models import user as _user_model  # noqa: F401
-from .routers import admin_import_runs, admin_import_candidates, admin_events, admin_organizers, admin_articles, articles, auth, categories, events
+from .models import placement_request as _placement_request_model  # noqa: F401
+from .routers import admin_import_runs, admin_import_candidates, admin_events, admin_organizers, admin_articles, admin_placement_requests, articles, auth, categories, events, placement_requests
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +28,8 @@ app.add_middleware(
     allow_origins=[
         "http://localhost:3000",
         "http://127.0.0.1:3000",
+        "http://localhost:3001",
+        "http://127.0.0.1:3001",
         "https://afisha.lalexonl.ru",
         "https://www.afisha.lalexonl.ru",
     ],
@@ -49,6 +52,8 @@ app.include_router(admin_import_runs.router)
 app.include_router(admin_organizers.router)
 app.include_router(articles.router)
 app.include_router(admin_articles.router)
+app.include_router(placement_requests.router)
+app.include_router(admin_placement_requests.router)
 
 
 @app.get("/")

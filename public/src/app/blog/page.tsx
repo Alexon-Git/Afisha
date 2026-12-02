@@ -28,7 +28,7 @@ export default async function BlogPage({ searchParams }: Props) {
   try {
     const [result, cats] = await Promise.all([getPublishedArticles(page, PER_PAGE, category), getArticleCategories().catch(() => [])]);
     categories = cats;
-    const preview = process.env.NEXT_PUBLIC_AD_PREVIEW === 'true' && process.env.NODE_ENV !== 'production';
+    const preview = process.env.AD_PREVIEW === 'true';
     const cards = result.items.map(a => <ArticleCard key={a.slug} href={`/blog/${a.slug}`} title={a.title} excerpt={a.excerpt || ''}
       tag={a.category || undefined} image={imagePath(a.cover_image_url)} date={blogDate(a.published_at)} />);
     body = result.items.length === 0

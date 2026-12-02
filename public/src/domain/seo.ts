@@ -5,9 +5,10 @@ import { externalUrl, siteOrigin } from './safety.ts';
 
 export function pageMetadata(title: string, description: string, path: string, index = true): Metadata {
   const origin = siteOrigin();
+  const noindex = process.env.SITE_NOINDEX === '1';
   const url = origin ? `${origin}${path}` : undefined;
   return {
-    title, description, robots: { index: Boolean(origin) && index, follow: Boolean(origin) && index },
+    title, description, robots: { index: Boolean(origin) && index && !noindex, follow: Boolean(origin) && index && !noindex },
     alternates: url ? { canonical: url } : undefined,
     openGraph: { title, description, type: 'website', locale: 'ru_RU', ...(url ? { url } : {}) },
     twitter: { card: 'summary', title, description },

@@ -258,15 +258,55 @@ def test_editorial_payload_is_strict(editorial, path, payload):
     assert admin_get(editorial) == before
 
 
-def test_admin_organizer_picker_is_minimal_ordered_and_read_only(editorial, event_sessions):
+def test_admin_organizer_directory_is_ordered_and_exposes_public_contact(editorial, event_sessions):
     client, headers, _ = editorial
     with event_sessions.begin() as db:
         db.add(Organizer(id=2, name="Another", description="Private editorial notes",
                          public_contact="contact-not-for-the-picker", website_url="https://example.org/"))
     response = client.get("/admin/organizers/", headers=headers)
     assert response.status_code == 200
-    assert response.json() == [{"id": 2, "name": "Another"}, {"id": 1, "name": "Club"}]
-    assert client.post("/admin/organizers/", headers=headers, json={"name": "New"}).status_code == 405
+    assert response.json() == [
+        {"id": 2, "name": "Another", "public_contact": "contact-not-for-the-picker"},
+        {"id": 1, "name": "Club", "public_contact": "Designated public editorial contact"},
+    ]
+
+
+def test_admin_can_create_update_and_cannot_duplicate_organizer(editorial):
+    client, headers, _ = editorial
+    created = client.post("/admin/organizers/", headers=headers, json={
+        "name": "  New   Club ", "public_contact": "  public@example.org  "
+    })
+    assert created.status_code == 201
+    assert created.json()["name"] == "New Club"
+    organizer_id = created.json()["id"]
+
+    updated = client.patch(f"/admin/organizers/{organizer_id}", headers=headers,
+                           json={"public_contact": "https://example.org/contact"})
+    assert updated.status_code == 200
+    assert updated.json()["public_contact"] == "https://example.org/contact"
+
+    duplicate = client.post("/admin/organizers/", headers=headers, json={
+        "name": "new club", "public_contact": "another@example.org"
+    })
+    assert duplicate.status_code == 409
+    assert "name" in duplicate.json()["detail"]["fields"]
+
+
+@pytest.mark.parametrize("payload", [
+    {"name": " ", "public_contact": "contact"},
+    {"name": "Name", "public_contact": " "},
+])
+def test_admin_organizer_validation_is_structured(editorial, payload):
+    client, headers, _ = editorial
+    response = client.post("/admin/organizers/", headers=headers, json=payload)
+    assert response.status_code == 422
+
+
+def test_organizer_writes_require_admin(editorial):
+    client, _, _ = editorial
+    assert client.post("/admin/organizers/", json={
+        "name": "New", "public_contact": "contact"
+    }).status_code in {401, 403}
 
 
 def test_admin_organizer_picker_empty(event_api):

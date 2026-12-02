@@ -7,7 +7,7 @@ const escapeXml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, 
 
 export async function GET() {
   const origin = siteOrigin();
-  if (!origin) return new Response('<error>SITE_URL required</error>', { status: 503, headers });
+  if (!origin || process.env.SITE_NOINDEX === '1') return new Response('<error>Sitemap disabled</error>', { status: 503, headers });
   try {
     const urls = new Set([`${origin}/`, `${origin}/events`, `${origin}/blog`]);
     let totalPages = 1;

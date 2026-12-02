@@ -1,4 +1,4 @@
-from sqlalchemy import Column, DateTime, Integer, String, Text, func
+from sqlalchemy import Column, DateTime, Index, Integer, String, Text, func
 from sqlalchemy.orm import relationship
 
 from ..database import Base
@@ -20,3 +20,7 @@ class Organizer(Base):
     # ORM deletion clears links even in local SQLite connections without FK
     # enforcement; PostgreSQL also enforces ON DELETE SET NULL for raw SQL.
     events = relationship("Event", back_populates="organizer")
+
+    __table_args__ = (
+        Index("uq_organizers_name_ci", func.lower(name), unique=True),
+    )

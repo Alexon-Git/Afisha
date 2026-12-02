@@ -61,7 +61,8 @@ export const normalizeCategoryList = (data: unknown): Category[] => {
 
 export type PublicationStatus = 'draft' | 'published' | 'archived';
 export type EventStatus = 'scheduled' | 'cancelled' | 'postponed';
-export interface Organizer { id: number; name: string; }
+export interface Organizer { id: number; name: string; public_contact?: string | null; }
+export interface OrganizerPayload { name: string; public_contact: string; }
 
 export interface Event {
   organizer?: { name: string } | null;
@@ -205,6 +206,8 @@ export const eventsApi = {
 
 export const organizersApi = {
   getAll: () => api.get<Organizer[]>('/admin/organizers/'),
+  create: (data: OrganizerPayload) => api.post<Organizer>('/admin/organizers/', data),
+  update: (id: number, data: Partial<OrganizerPayload>) => api.patch<Organizer>(`/admin/organizers/${id}`, data),
 };
 
 export interface CategoryCreatePayload {
@@ -305,6 +308,21 @@ export const articlesApi = {
     const form = new FormData(); form.append('file', file);
     return api.post<{image_url: string}>('/admin/articles/upload-cover', form);
   },
+};
+
+export interface PlacementRequest {
+  id: number;
+  request_type: 'event' | 'advertising' | 'partnership';
+  contact_name: string;
+  contact_email: string;
+  organization: string | null;
+  message: string;
+  status: 'new' | 'reviewed' | 'rejected';
+  created_at: string;
+}
+
+export const placementRequestsApi = {
+  list: () => api.get<{items: PlacementRequest[]; total_items: number}>('/admin/placement-requests/'),
 };
 
 /** Readable text of a FastAPI error: field messages from 422, plain detail otherwise. */

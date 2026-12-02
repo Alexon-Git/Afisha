@@ -66,9 +66,17 @@
 
 - Backend: Python 3.11, FastAPI, SQLAlchemy, Pydantic, Alembic.
 - DB: PostgreSQL 17 для планируемого production, SQLite для локальной разработки.
-- Frontend: React 18, TypeScript, Tailwind CSS, Create React App.
+- Frontend: Next.js (public), React 18 CRA (admin), TypeScript, Tailwind CSS.
+- Demo: конфигурация Vercel + отдельного FastAPI/PostgreSQL подготовлена в
+  `deploy/vercel-preview`, но внешние сервисы не созданы и deploy не выполнялся.
 - Infra: Docker Compose, Nginx; готовый production-сервер не выбран.
-- Переход на Next.js обсуждался **как вариант**, но не утверждён и не внедрён.
+
+## Vercel Demo
+
+Демонстрация публична, без Vercel Authentication, Password Protection и Basic
+Auth. JWT-авторизация React Admin сохраняется. Разрешены только вымышленные
+тестовые данные, заглушки рекламы и тестовые заявки; реальные платежи и реклама
+не подключаются. Актуальный runbook: [DEPLOY_VERCEL_DEMO.md](DEPLOY_VERCEL_DEMO.md).
 
 ## Что не делать сейчас
 

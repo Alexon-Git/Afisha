@@ -1,5 +1,12 @@
 # Database migrations and safe upgrades
 
+## 0010 — placement_requests (Vercel demo)
+
+Аддитивная миграция создаёт таблицу тестовых заявок и индексы административного
+списка/rate limit. Контакты читает только JWT-администратор. Downgrade удаляет
+таблицу и все заявки, поэтому требует отдельной резервной копии. Production-БД
+этой веткой не изменялась.
+
 All commands are run from the `backend/` directory. The application no longer
 creates tables or changes columns at import time. Alembic owns schema changes.
 

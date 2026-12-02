@@ -1,28 +1,34 @@
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { BrowserRouter as Router, Navigate, Outlet, Routes, Route } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import ImportDashboard from './pages/ImportDashboard';
 import ArticlesAdmin from './pages/ArticlesAdmin';
 import AdminLogin from './pages/AdminLogin';
 import AdminDashboard from './pages/AdminDashboard';
+import PlacementRequestsAdmin from './pages/PlacementRequestsAdmin';
 import ProtectedRoute from './components/ProtectedRoute';
+import { AdminLayout } from './components/AdminLayout';
+import OrganizersAdmin from './pages/OrganizersAdmin';
+
+const ProtectedAdmin = () => <ProtectedRoute><AdminLayout title="Управление"><Outlet /></AdminLayout></ProtectedRoute>;
 
 function App() {
   return (
     <Router basename="/admin">
       <div className="App">
         <Routes>
-          <Route path="/import" element={<ProtectedRoute><ImportDashboard /></ProtectedRoute>} />
-          <Route path="/articles" element={<ProtectedRoute><ArticlesAdmin /></ProtectedRoute>} />
           <Route path="/login" element={<AdminLogin />} />
-          <Route 
-            path="/"
-            element={
-              <ProtectedRoute>
-                <AdminDashboard />
-              </ProtectedRoute>
-            } 
-          />
+          <Route element={<ProtectedAdmin />}>
+            <Route index element={<Navigate to="/events" replace />} />
+            <Route path="/events" element={<AdminDashboard key="events-list" section="events" embedded />} />
+            <Route path="/events/new" element={<AdminDashboard key="event-create" section="events" embedded />} />
+            <Route path="/events/:id/edit" element={<AdminDashboard key="event-edit" section="events" embedded />} />
+            <Route path="/categories" element={<AdminDashboard key="categories-list" section="categories" embedded />} />
+            <Route path="/organizers" element={<OrganizersAdmin />} />
+            <Route path="/import" element={<ImportDashboard />} />
+            <Route path="/articles" element={<ArticlesAdmin />} />
+            <Route path="/placement-requests" element={<PlacementRequestsAdmin />} />
+          </Route>
         </Routes>
         <Toaster 
           position="top-right"
