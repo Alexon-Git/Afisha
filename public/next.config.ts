@@ -11,6 +11,8 @@ function backendOrigin(value: string | undefined): string | null {
 const config: NextConfig = {
   output: 'standalone',
   poweredByHeader: false,
+  // Keep trailing slashes so /api/categories/ reaches FastAPI as-is (no 308 -> backend http redirect).
+  skipTrailingSlashRedirect: true,
   // Resolve metadata/notFound before sending headers, preserving real HTTP 404.
   htmlLimitedBots: /.*/,
   async rewrites() {
