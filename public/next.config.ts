@@ -19,6 +19,8 @@ const config: NextConfig = {
     const backend = backendOrigin(process.env.INTERNAL_API_URL);
     return {
       beforeFiles: backend ? [
+        // Trailing-slash rule first: ':path*' drops the slash, which makes FastAPI answer 307 -> http://.
+        { source: '/api/:path*/', destination: `${backend}/:path*/` },
         { source: '/api/:path*', destination: `${backend}/:path*` },
         { source: '/static/uploads/:path*', destination: `${backend}/static/uploads/:path*` },
       ] : [],
