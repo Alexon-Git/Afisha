@@ -1,5 +1,8 @@
 import { cp, mkdir, rm, stat } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const repoRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 
 function backendOrigin(value) {
   try {
@@ -13,8 +16,8 @@ if (!backendOrigin(process.env.INTERNAL_API_URL)) {
   throw new Error('INTERNAL_API_URL must be a credential-free https origin');
 }
 
-const source = resolve('frontend/build');
-const target = resolve('public/public/admin');
+const source = resolve(repoRoot, 'frontend/build');
+const target = resolve(repoRoot, 'public/public/admin');
 await stat(resolve(source, 'index.html'));
 await rm(target, { recursive: true, force: true });
 await mkdir(target, { recursive: true });

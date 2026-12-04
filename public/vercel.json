@@ -1,9 +1,8 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": "nextjs",
-  "installCommand": "npm --prefix public ci && npm --prefix frontend ci",
-  "buildCommand": "PUBLIC_URL=/admin npm --prefix frontend run build && node scripts/prepare-vercel-demo.mjs && npm --prefix public run build",
-  "outputDirectory": "public/.next",
+  "installCommand": "npm ci && npm --prefix ../frontend ci",
+  "buildCommand": "PUBLIC_URL=/admin npm --prefix ../frontend run build && node ../scripts/prepare-vercel-demo.mjs && npm run build",
   "headers": [
     {
       "source": "/:path*",
