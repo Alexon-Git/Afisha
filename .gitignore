@@ -65,6 +65,7 @@ lerna-debug.log*
 # React build
 /frontend/build
 /frontend/dist
+/public/public/admin
 
 # Logs
 logs
@@ -148,3 +149,12 @@ graphify-out/
 .codex/hooks.json
 deploy/staging/.env.staging
 deploy/staging/secrets/
+
+# Demo environment secrets
+.env.demo
+!.env.demo.example
+
+# Local development artifacts
+/.codex/
+/.worktrees/
+/backend/local_content_uploads/

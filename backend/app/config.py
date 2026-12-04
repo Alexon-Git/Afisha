@@ -13,13 +13,6 @@ class Settings(BaseSettings):
     login_account_limit: int = Field(default=5, ge=1, le=1000)
     login_source_limit: int = Field(default=30, ge=1, le=10000)
     login_window_seconds: int = Field(default=900, ge=1, le=86400)
-    # Demo environment flags
-    is_demo: bool = False
-    demo_password: str = "demo"
-    # Neon connection pooling support
-    enable_connection_pooling: bool = False
-    max_pool_size: int = 10
-
     @field_validator("secret_key")
     @classmethod
     def validate_secret(cls, value: str) -> str:
@@ -34,7 +27,9 @@ class Settings(BaseSettings):
             raise ValueError("ADMIN_PASSWORD must be a strong password (12+ characters)")
         return value
 
-    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
+    # The shared local .env also contains Docker Compose-only variables. They do
+    # not become application settings and must not break CLI migrations/tests.
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
 
 
 settings = Settings()

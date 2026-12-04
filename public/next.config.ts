@@ -1,10 +1,29 @@
 import type { NextConfig } from 'next';
 
+function backendOrigin(value: string | undefined): string | null {
+  try {
+    const url = new URL(value || '');
+    if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/' || url.search || url.hash) return null;
+    return url.origin;
+  } catch { return null; }
+}
+
 const config: NextConfig = {
   output: 'standalone',
   poweredByHeader: false,
   // Resolve metadata/notFound before sending headers, preserving real HTTP 404.
   htmlLimitedBots: /.*/,
+  async rewrites() {
+    const backend = backendOrigin(process.env.INTERNAL_API_URL);
+    return {
+      beforeFiles: backend ? [
+        { source: '/api/:path*', destination: `${backend}/:path*` },
+        { source: '/static/uploads/:path*', destination: `${backend}/static/uploads/:path*` },
+      ] : [],
+      afterFiles: [],
+      fallback: [{ source: '/admin/:path*', destination: '/admin/index.html' }],
+    };
+  },
 };
 
 export default config;

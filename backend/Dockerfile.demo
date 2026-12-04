@@ -1,17 +1,10 @@
-FROM python:3.11-slim-bookworm AS base
+FROM python:3.11-slim-bookworm
 
 WORKDIR /app
 ENV PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1
 
-# Install system dependencies
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    gcc \
-    postgresql-client \
-    && rm -rf /var/lib/apt/lists/*
-
-# Install Python dependencies
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
@@ -20,13 +13,13 @@ COPY . .
 
 # Create non-root user
 RUN useradd -m -u 1000 appuser && \
-    chown -R appuser:appuser /app
-
+    mkdir -p /app/app/static/uploads && \
+    chown -R appuser:appuser /app && \
+    chmod 755 /app/app/static/uploads
 USER appuser
 
-# Health check
 HEALTHCHECK --interval=30s --timeout=10s --start-period=40s --retries=3 \
-    CMD python -c "import requests; requests.get('http://127.0.0.1:8039/health', timeout=5)"
+    CMD python -c "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:'+os.getenv('PORT','8039')+'/health', timeout=5).read()"
 
-# Run migrations and start
-CMD ["sh", "-c", "alembic upgrade head && python seed_demo.py && uvicorn app.main:app --host 0.0.0.0 --port 8039"]
+# The platform must mount persistent storage at /app/app/static/uploads.
+CMD ["sh", "-c", "alembic upgrade head && python create_admin.py && python seed_demo.py && exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8039} --no-proxy-headers"]

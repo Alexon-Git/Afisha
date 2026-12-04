@@ -820,3 +820,11 @@ Environment reviewers; см. `deploy/staging/README.md` и `CADDY_INGRESS_PLAN.m
 backup и restore-check. До нового CI это не подтверждённый результат на Linux.
 Нет SSH, deploy, merge и изменений VPS. Первый запуск остаётся отдельным
 ручным действием владельца после проверки условий в staging README.
+
+## 2026-11-30 — `deploy/vercel-preview`
+
+Работа продолжена поверх `0e7e5dd`, `47a3c66`, `d3085b1`: исправлена Vercel-
+топология, добавлены noindex, React Admin `/admin`, вымышленные seed-данные и
+сохраняемые тестовые заявки. Пароль посетителей удалён; JWT администратора не
+менялся. Deploy, merge, production и VPS не выполнялись. Следующий шаг после
+PR/CI — ручное создание отдельных demo-сервисов с согласованным тарифом.

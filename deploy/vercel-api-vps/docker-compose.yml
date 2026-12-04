@@ -1,0 +1,38 @@
+# Backend демо-стенда для слабого VPS (1 CPU / 1 ГБ).
+# Postgres здесь НЕТ: база внешняя (Neon). Образ скачивается из GHCR.
+# Своего Caddy здесь НЕТ: порты 80/443 заняты Caddy бота (club-caddy-1).
+# Backend подключается к его сети club_default, порт наружу не публикуется.
+services:
+  backend:
+    image: ${BACKEND_IMAGE:?set BACKEND_IMAGE in .env}
+    container_name: afisha-backend
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: ${DATABASE_URL:?set DATABASE_URL in .env}
+      SECRET_KEY: ${SECRET_KEY:?set SECRET_KEY in .env}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-demo_admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?set ADMIN_PASSWORD in .env}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-demo@example.invalid}
+      CORS_ORIGINS: ${CORS_ORIGINS:?set CORS_ORIGINS in .env}
+      PORT: "8039"
+    expose:
+      - "8039"
+    volumes:
+      - demo_uploads:/app/app/static/uploads
+    mem_limit: 450m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    networks:
+      default:
+        aliases:
+          - afisha-backend
+
+networks:
+  default:
+    name: club_default
+    external: true
+
+volumes:
+  demo_uploads:

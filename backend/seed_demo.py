@@ -1,123 +1,108 @@
 #!/usr/bin/env python3
-"""Seed demo data for partner showcase."""
-import sys
-from datetime import datetime, timedelta
+"""Idempotent, clearly fictional content for the isolated demo database."""
+from datetime import datetime, time, timedelta, timezone
+from pathlib import Path
+from uuid import NAMESPACE_URL, uuid5
+from zoneinfo import ZoneInfo
+
+from PIL import Image
+from sqlalchemy import select
+
 from app.database import SessionLocal
-from app.models import Event, Category, User, Organizer
-from app.schemas import EventCreate
+from app.models import Category, Event, Organizer, PlacementRequest
+from app.models.event_status import EventStatus, PublicationStatus
+from app.schemas.event import EventCreate
 from app.services.event_service import EventService
-from sqlalchemy import func
+from app.services.placement_request_service import PlacementRequestService
 
-# Demo categories
-DEMO_CATEGORIES = [
-    {"name": "business_meetings", "slug": "business_meetings", "description": "Business meetings"},
-    {"name": "conferences", "slug": "conferences", "description": "Conferences"},
-    {"name": "workshops", "slug": "workshops", "description": "Workshops"},
-    {"name": "networking", "slug": "networking", "description": "Networking events"},
+NOVOSIBIRSK = ZoneInfo("Asia/Novosibirsk")
+SOURCE_PREFIX = "https://example.com/afisha-demo/"
+
+CATEGORIES = [
+    ("Деловые встречи", "business-meetings"),
+    ("Конференции", "conferences"),
+    ("Практикумы", "workshops"),
+    ("Нетворкинг", "networking"),
 ]
-
-# Demo organizers
-DEMO_ORGANIZERS = [
-    {
-        "name": "Новосибирский бизнес-клуб",
-        "description": "Ведущий клуб для предпринимателей и руководителей",
-        "website_url": "https://business-club.local",
-        "public_contact": "info@business-club.local"
-    },
-    {
-        "name": "Мой Бизнес",
-        "description": "Комьюнити для развития предпринимательства",
-        "website_url": "https://my-business.local",
-        "public_contact": "hello@my-business.local"
-    },
+ORGANIZERS = [
+    ("Тестовый организатор «Сибирь»", "demo-siberia@example.com"),
+    ("Тестовый организатор «Вектор»", "demo-vector@example.com"),
 ]
+COLORS = [(31, 79, 122), (180, 83, 9), (39, 112, 78), (113, 71, 140)]
 
-# Demo events (30 events over next 30 days)
-DEMO_EVENTS = []
-base_date = datetime.utcnow()
 
-for i in range(30):
-    event_date = base_date + timedelta(days=i)
-    organizer_idx = i % len(DEMO_ORGANIZERS)
-    category_idx = i % len(DEMO_CATEGORIES)
+def demo_image(index: int, created: list[Path]) -> str:
+    name = f"{uuid5(NAMESPACE_URL, f'afisha-demo-image-{index}').hex}.png"
+    path = EventService._UPLOAD_DIR / name
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        Image.new("RGB", (1200, 675), COLORS[index % len(COLORS)]).save(path, format="PNG")
+        created.append(path)
+    return f"/static/uploads/{name}"
 
-    DEMO_EVENTS.append({
-        "title": f"Деловая встреча #{i+1}: Тренды и возможности",
-        "description": f"Встреча №{i+1} для обсуждения тенденций на рынке, нетворкинга и поиска партнёров.\n\n"
-                      f"Программа:\n"
-                      f"- Приветствие и регистрация (10 мин)\n"
-                      f"- Основной доклад (30 мин)\n"
-                      f"- Дискуссия и Q&A (20 мин)\n"
-                      f"- Нетворкинг (15 мин)\n\n"
-                      f"Целевая аудитория: руководители, предприниматели, маркетологи, инвесторы.",
-        "datetime": event_date.isoformat() + "Z",
-        "location": f"Новосибирск, ул. Демонстрирующая, дом {10 + (i % 100)}",
-        "category_id": category_idx + 1,
-        "organizer_id": organizer_idx + 1,
-        "price": 0,
-        "event_url": f"https://afisha-demo.local/event/{i+1}",
-        "source": "manual",
-    })
+
+def get_or_create(db, model, defaults: dict, **lookup):
+    item = db.scalar(select(model).filter_by(**lookup))
+    if item is None:
+        item = model(**lookup, **defaults)
+        db.add(item)
+        db.flush()
+    return item
 
 
 def seed_database():
-    """Seed database with demo data."""
     db = SessionLocal()
+    created_files: list[Path] = []
     try:
-        # Check if already seeded
-        if db.query(func.count(Event.id)).scalar() > 0:
-            print("Database already contains events, skipping seed.")
-            return
+        categories = [get_or_create(db, Category, {}, name=name, slug=slug) for name, slug in CATEGORIES]
+        organizers = [get_or_create(
+            db, Organizer,
+            {"description": "Вымышленная организация для проверки интерфейса", "website_url": f"{SOURCE_PREFIX}organizers/{i}"},
+            name=name, public_contact=contact,
+        ) for i, (name, contact) in enumerate(ORGANIZERS, 1)]
 
-        # Create demo categories
-        categories = []
-        for cat_data in DEMO_CATEGORIES:
-            cat = Category(**cat_data)
-            db.add(cat)
-            categories.append(cat)
+        if db.scalar(select(Event.id).where(Event.source.like(f"{SOURCE_PREFIX}%")).limit(1)) is None:
+            local_today = datetime.now(NOVOSIBIRSK).date()
+            for index in range(30):
+                start_local = datetime.combine(local_today + timedelta(days=index + 1), time(10 + index % 8, 0), NOVOSIBIRSK)
+                price_kind = ("free", "fixed", "unknown", "by_request")[index % 4]
+                payload = EventCreate(
+                    title=f"Демо-событие №{index + 1}: деловая программа",
+                    description="Вымышленное мероприятие для проверки каталога, фильтров, карточки и редакционного процесса.",
+                    datetime=start_local,
+                    end_at=start_local + (timedelta(days=1, hours=2) if index % 7 == 0 else timedelta(hours=2)),
+                    location=f"Новосибирск, тестовая площадка №{index % 5 + 1}",
+                    image_url=demo_image(index, created_files),
+                    category_id=categories[index % len(categories)].id,
+                    organizer_id=organizers[index % len(organizers)].id,
+                    price_kind=price_kind,
+                    price_amount="1500" if price_kind == "fixed" else None,
+                    currency="RUB" if price_kind == "fixed" else None,
+                    event_url=f"{SOURCE_PREFIX}registration/{index + 1}",
+                    source=f"{SOURCE_PREFIX}events/{index + 1}",
+                )
+                db.add(Event(
+                    **payload.model_dump(), publication_status=PublicationStatus.PUBLISHED,
+                    event_status=EventStatus.SCHEDULED, verified_at=datetime.now(timezone.utc),
+                ))
+
+        if db.scalar(select(PlacementRequest.id).limit(1)) is None:
+            for index, request_type in enumerate(("event", "advertising", "partnership"), 1):
+                db.add(PlacementRequest(
+                    request_type=request_type,
+                    contact_name=f"Тестовый контакт {index}",
+                    contact_email=f"demo-request-{index}@example.com",
+                    organization=f"Тестовая организация {index}",
+                    message="Вымышленная заявка для проверки редакционного интерфейса демонстрационной версии.",
+                    consent=True,
+                    source_key=PlacementRequestService.source_key(f"seed-{index}"),
+                ))
         db.commit()
-        print(f"✓ Created {len(categories)} demo categories")
-
-        # Create demo organizers
-        organizers = []
-        for org_data in DEMO_ORGANIZERS:
-            org = Organizer(**org_data)
-            db.add(org)
-            organizers.append(org)
-        db.commit()
-        print(f"✓ Created {len(organizers)} demo organizers")
-
-        # Create demo events
-        event_service = EventService(db)
-        created_count = 0
-        for event_data in DEMO_EVENTS:
-            event = Event(
-                title=event_data["title"],
-                description=event_data["description"],
-                datetime=datetime.fromisoformat(event_data["datetime"].replace('Z', '+00:00')),
-                location=event_data["location"],
-                category_id=event_data["category_id"],
-                organizer_id=event_data["organizer_id"],
-                price=event_data["price"],
-                event_url=event_data["event_url"],
-                source=event_data["source"],
-                publication_status="published",
-                event_status="scheduled",
-                verified_at=datetime.utcnow(),
-            )
-            db.add(event)
-            created_count += 1
-
-            if created_count % 10 == 0:
-                db.commit()
-
-        db.commit()
-        print(f"✓ Created {created_count} demo events")
-        print("✓ Database seeded successfully!")
-
-    except Exception as e:
+        print("Demo content is ready: 30 fictional events and 3 fictional placement requests.")
+    except Exception:
         db.rollback()
-        print(f"✗ Error seeding database: {e}", file=sys.stderr)
+        for path in created_files:
+            path.unlink(missing_ok=True)
         raise
     finally:
         db.close()

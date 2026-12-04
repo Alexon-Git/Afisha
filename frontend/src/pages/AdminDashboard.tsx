@@ -1,6 +1,5 @@
 import { pricingFromEvent, pricingPayload, pricingFields } from '../utils/pricing';
 import React, { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
   categoriesApi,
   Category,
@@ -19,7 +18,6 @@ import {
   Plus,
   Edit,
   Trash2,
-  LogOut,
   Calendar,
   Tag,
   Loader2,
@@ -27,15 +25,46 @@ import {
 } from 'lucide-react';
 import toast from 'react-hot-toast';
 import { instantToEventInput, eventInputToInstant } from '../utils/eventTime';
+import { useNavigate, useParams, useLocation } from 'react-router-dom';
 
-const AdminDashboard: React.FC = () => {
+type PublicationErrors = Record<string, string>;
+
+const russianPublicationReason = (reason: string) => ({
+  'A nonempty value is required': 'Заполните поле.',
+  'A valid event datetime is required': 'Укажите корректные дату и время.',
+  'A valid absolute http/https URL is required': 'Укажите абсолютную ссылку http/https.',
+  'An existing organizer with name and designated public contact is required': 'Выберите организатора с названием и публичным контактом.',
+  'Explicit editorial verification is required': 'Подтвердите редакторскую проверку.',
+  'End must be strictly after the start': 'Дата окончания должна быть позже начала.',
+  'Move to draft, edit, verify and republish': 'Верните событие в черновик, измените, проверьте и опубликуйте снова.',
+  'Move to draft, change status, verify and republish': 'Верните событие в черновик, измените статус, проверьте и опубликуйте снова.',
+}[reason] || reason);
+
+const publicationStatusLabels: Record<PublicationStatus, string> = { draft: 'Черновик', published: 'Опубликовано', archived: 'Архив' };
+const eventStatusLabels: Record<EventStatus, string> = { scheduled: 'Запланировано', cancelled: 'Отменено', postponed: 'Перенесено' };
+const isHttpUrl = (value: string | null | undefined) => {
+  try { return ['http:', 'https:'].includes(new URL(value || '').protocol); } catch { return false; }
+};
+
+interface AdminDashboardProps { section?: 'events' | 'categories'; embedded?: boolean; }
+
+const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', embedded = false }) => {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { id: routeEventId } = useParams();
   const [events, setEvents] = useState<Event[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
   const [organizers, setOrganizers] = useState<Organizer[]>([]);
   const [organizersError, setOrganizersError] = useState(false);
+  const [organizerQuery, setOrganizerQuery] = useState('');
+  const [showOrganizerCreate, setShowOrganizerCreate] = useState(false);
+  const [organizerDraft, setOrganizerDraft] = useState({ name: '', public_contact: '' });
+  const [organizerSaving, setOrganizerSaving] = useState(false);
+  const [organizerCreateError, setOrganizerCreateError] = useState('');
   const [saving, setSaving] = useState(false);
   const [editorialBusy, setEditorialBusy] = useState(false);
   const [editorialError, setEditorialError] = useState<string | null>(null);
+  const [publicationErrors, setPublicationErrors] = useState<PublicationErrors>({});
   const [loading, setLoading] = useState(true);
   const [page, setPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
@@ -47,6 +76,7 @@ const AdminDashboard: React.FC = () => {
   const [showCategoryModal, setShowCategoryModal] = useState(false);
   const [editingEvent, setEditingEvent] = useState<Event | null>(null);
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
+
   const createEmptyEventForm = (): EventCreate => ({
     title: '',
     description: '',
@@ -66,6 +96,7 @@ const AdminDashboard: React.FC = () => {
     event_url: null,
     source: null,
   });
+
   const [formData, setFormData] = useState<EventCreate>(createEmptyEventForm());
   const [originalFormData, setOriginalFormData] = useState<EventCreate | null>(null);
   const [uploadingImage, setUploadingImage] = useState(false);
@@ -75,7 +106,6 @@ const AdminDashboard: React.FC = () => {
     is_active: true
   });
   const [categorySaving, setCategorySaving] = useState(false);
-  const navigate = useNavigate();
 
   const slugify = (value: string) =>
     value
@@ -141,21 +171,21 @@ const AdminDashboard: React.FC = () => {
     return () => { active = false; };
   }, []);
 
-  const handleLogout = () => {
-    localStorage.removeItem('access_token');
-    navigate('/login');
-  };
-
   const handleCreateEvent = () => {
     setEditorialError(null);
+    setPublicationErrors({});
     setEditingEvent(null);
-    setOriginalFormData(null);
-    setFormData(createEmptyEventForm());
+    const emptyForm = createEmptyEventForm();
+    setOriginalFormData(emptyForm);
+    setFormData(emptyForm);
+    setOrganizerQuery('');
     setShowModal(true);
+    navigate('/events/new');
   };
 
   const handleEditEvent = (event: Event) => {
     setEditorialError(null);
+    setPublicationErrors({});
     setEditingEvent(event);
     const initialForm: EventCreate = {
       title: event.title,
@@ -175,8 +205,37 @@ const AdminDashboard: React.FC = () => {
     };
     setFormData(initialForm);
     setOriginalFormData(initialForm);
+    setOrganizerQuery(event.organizer?.name || organizers.find(item => item.id === event.organizer_id)?.name || '');
     setShowModal(true);
+    navigate(`/events/${event.id}/edit`);
   };
+
+  useEffect(() => {
+    if (location.pathname === '/events/new') {
+      setEditingEvent(null);
+      const emptyForm = createEmptyEventForm();
+      setOriginalFormData(emptyForm);
+      setFormData(emptyForm);
+      setShowModal(true);
+    }
+    if (!routeEventId) return;
+    const numericId = Number(routeEventId);
+    if (!Number.isInteger(numericId)) return;
+    eventsApi.getAdminById(numericId).then(({ data }) => handleEditEvent(data)).catch(() => {
+      toast.error('Не удалось загрузить мероприятие');
+      navigate('/events', { replace: true });
+    });
+    // Loading by URL is intentionally tied only to the route id.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeEventId, location.pathname]);
+
+  useEffect(() => {
+    const warn = (event: BeforeUnloadEvent) => {
+      if (hasUnsavedChanges) { event.preventDefault(); event.returnValue = ''; }
+    };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  });
 
   const handleDeleteEvent = async (id: number) => {
     if (window.confirm('Вы уверены, что хотите удалить это мероприятие?')) {
@@ -203,32 +262,89 @@ const AdminDashboard: React.FC = () => {
     }
   };
 
-  const apiError = (error: unknown): string => {
+  const apiError = (error: unknown): { message: string; fields: PublicationErrors } => {
     const detail = (error as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
     if (detail && typeof detail === 'object' && 'fields' in detail) {
       const fields = (detail as { fields: Record<string, string> }).fields;
-      return Object.entries(fields).map(([field, reason]) => `${field}: ${reason}`).join('; ');
+      const localized = Object.fromEntries(Object.entries(fields).map(([field, reason]) => [field, russianPublicationReason(reason)]));
+      return { message: 'Не выполнены требования публикации.', fields: localized };
     }
-    return typeof detail === 'string' ? detail : error instanceof Error ? error.message : 'Ошибка сохранения';
+    return { message: typeof detail === 'string' ? detail : error instanceof Error ? error.message : 'Ошибка сохранения', fields: {} };
   };
 
   const hasUnsavedChanges = originalFormData !== null && JSON.stringify(formData) !== JSON.stringify(originalFormData);
 
-  // Editorial actions never submit unsaved form values or combine verification/publication.
-  const handleEditorial = async (action: () => Promise<{ data: Event }>) => {
+  const clearPublicationError = (field: string) => setPublicationErrors(current => {
+    if (!current[field]) return current;
+    const next = { ...current };
+    delete next[field];
+    return next;
+  });
+
+  const frontendPublicationErrors = () => {
+    const fields: PublicationErrors = {};
+    if (!formData.title.trim()) fields.title = 'Заполните поле.';
+    if (!formData.location.trim()) fields.location = 'Заполните поле.';
+    if (!formData.datetime) fields.datetime = 'Укажите дату и время.';
+    if (!formData.organizer_id) fields.organizer_id = 'Выберите организатора.';
+    if (!isHttpUrl(formData.event_url)) fields.event_url = 'Укажите ссылку http/https.';
+    if (!isHttpUrl(formData.source)) fields.source = 'Укажите ссылку http/https.';
+    return fields;
+  };
+
+  const showValidationErrors = (fields: PublicationErrors) => {
+    setPublicationErrors(fields);
+    requestAnimationFrame(() => {
+      const first = document.querySelector<HTMLElement>('[data-publication-error]');
+      first?.closest('div')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    });
+  };
+
+  const handleEditorial = async (action: () => Promise<{ data: Event }>, validatePublication = true) => {
     if (!editingEvent || editorialBusy || saving || hasUnsavedChanges) return;
+    const localErrors = validatePublication ? frontendPublicationErrors() : {};
+    if (validatePublication && Object.keys(localErrors).length) {
+      showValidationErrors(localErrors);
+      setEditorialError('Исправьте поля перед редакторским действием.');
+      return;
+    }
     setEditorialBusy(true);
     setEditorialError(null);
+    setPublicationErrors({});
     try {
       const { data } = await action();
       setEditingEvent(data);
+      setPublicationErrors({});
       fetchEvents();
       toast.success('Редакционное действие выполнено');
     } catch (error) {
-      setEditorialError(apiError(error));
+      const failure = apiError(error);
+      setEditorialError(failure.message);
+      setPublicationErrors(failure.fields);
     } finally {
       setEditorialBusy(false);
     }
+  };
+
+  const createOrganizer = async () => {
+    if (organizerSaving) return;
+    setOrganizerSaving(true);
+    setOrganizerCreateError('');
+    try {
+      const { data } = await organizersApi.create({
+        name: organizerDraft.name.trim(), public_contact: organizerDraft.public_contact.trim(),
+      });
+      setOrganizers(current => [...current.filter(item => item.id !== data.id), data]
+        .sort((a, b) => a.name.localeCompare(b.name, 'ru')));
+      setFormData(current => ({ ...current, organizer_id: data.id }));
+      setOrganizerQuery(data.name);
+      setShowOrganizerCreate(false);
+      setOrganizerDraft({ name: '', public_contact: '' });
+      clearPublicationError('organizer_id');
+    } catch (error) {
+      const detail = (error as any)?.response?.data?.detail;
+      setOrganizerCreateError(detail?.fields?.name || detail?.message || 'Не удалось создать организатора.');
+    } finally { setOrganizerSaving(false); }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -236,6 +352,7 @@ const AdminDashboard: React.FC = () => {
     if (saving || editorialBusy) return;
     setSaving(true);
     setEditorialError(null);
+    setPublicationErrors({});
     try {
       const normalizeNumber = (value: number | null | undefined) =>
         value !== null && value !== undefined && !Number.isNaN(value) ? value : null;
@@ -266,7 +383,6 @@ const AdminDashboard: React.FC = () => {
         };
       };
 
-      // Convert using the same Novosibirsk helpers; keep original microseconds.
       const start = editingEvent && formData.datetime === originalFormData?.datetime
         ? editingEvent.datetime : eventInputToInstant(formData.datetime, editingEvent?.datetime);
       const end = !formData.end_at ? null
@@ -286,8 +402,6 @@ const AdminDashboard: React.FC = () => {
         if (pricingFields.some(key => fields[key] !== original[key])) {
           Object.assign(payload, pricingPayload(formData));
         }
-        // Compare the Novosibirsk form snapshot first: untouched/reverted dates
-        // never enter PUT, preserving server-side publication checks and precision.
         if (formData.datetime !== originalFormData.datetime) {
           const instant = eventInputToInstant(formData.datetime, editingEvent.datetime);
           if (instantToEventInput(instant) !== instantToEventInput(editingEvent.datetime)) {
@@ -302,6 +416,7 @@ const AdminDashboard: React.FC = () => {
         }
         if (Object.keys(payload).length === 0) {
           setShowModal(false);
+          navigate('/events');
           return;
         }
         await eventsApi.update(editingEvent.id, payload);
@@ -316,13 +431,16 @@ const AdminDashboard: React.FC = () => {
         toast.success('Мероприятие создано');
       }
       setShowModal(false);
+      navigate('/events');
       if (!editingEvent && page !== 1) {
         setPage(1);
       } else {
         fetchEvents();
       }
     } catch (error) {
-      setEditorialError(apiError(error));
+      const failure = apiError(error);
+      setEditorialError(failure.message);
+      setPublicationErrors(failure.fields);
     } finally {
       setSaving(false);
     }
@@ -414,42 +532,27 @@ const AdminDashboard: React.FC = () => {
     }
   };
 
-  return (
-    <div className="min-h-screen bg-gray-50">
-      {/* Header */}
-      <a href="/admin/import" className="block px-6 py-2">Импорт мероприятий</a>
-      <a href="/admin/articles" className="block px-6 py-2">Статьи</a>
-      <header className="bg-white shadow-sm border-b border-gray-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex justify-between items-center py-4">
-            <div className="flex items-center space-x-3">
-              <div className="bg-primary-600 p-2 rounded-lg">
-                <Calendar className="h-6 w-6 text-white" />
-              </div>
-              <div>
-                <h1 className="text-xl font-bold text-gray-900">Админ-панель</h1>
-                <p className="text-sm text-gray-600">Управление мероприятиями</p>
-              </div>
-            </div>
-            <button
-              onClick={handleLogout}
-              className="flex items-center space-x-2 text-gray-600 hover:text-gray-900"
-            >
-              <LogOut className="h-5 w-5" />
-              <span>Выйти</span>
-            </button>
-          </div>
-        </div>
-      </header>
+  const publicationReadiness = editingEvent ? [
+    ['Название заполнено', Boolean(formData.title.trim()), 'title'],
+    ['Место заполнено', Boolean(formData.location.trim()), 'location'],
+    ['Дата и время указаны', Boolean(formData.datetime), 'datetime'],
+    ['Ссылка на событие указана', isHttpUrl(formData.event_url), 'event_url'],
+    ['Первоисточник указан', isHttpUrl(formData.source), 'source'],
+    ['Организатор выбран (контакт проверит сервер)', Boolean(formData.organizer_id), 'organizer_id'],
+    ['Редакторская проверка подтверждена', Boolean(editingEvent.verified_at), 'verified_at'],
+  ] as const : [];
+  const missingPublicationFields = publicationReadiness.filter(([, ready, field]) => !ready || Boolean(publicationErrors[field])).length;
 
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-12">
+  return (
+    <>
+      <main className="space-y-12">
         {/* Categories management */}
-        <section>
+        {section === 'categories' && <section>
           <div className="flex justify-between items-center mb-6">
             <h2 className="text-2xl font-bold text-gray-900">Категории</h2>
             <button
               onClick={handleCreateCategory}
-              className="btn-primary flex items-center space-x-2"
+              className="btn-primary inline-flex items-center space-x-2"
             >
               <Tag className="h-5 w-5" />
               <span>Добавить категорию</span>
@@ -514,15 +617,17 @@ const AdminDashboard: React.FC = () => {
                           <div className="flex justify-end space-x-2">
                             <button
                               onClick={() => handleEditCategory(category)}
-                              className="text-primary-600 hover:text-primary-900"
+                              className="text-primary-600 hover:text-primary-900 inline-flex items-center space-x-1"
                             >
                               <Edit className="h-4 w-4" />
+                              <span>Редактировать</span>
                             </button>
                             <button
                               onClick={() => handleDeleteCategory(category.id)}
-                              className="text-red-600 hover:text-red-900"
+                              className="text-red-600 hover:text-red-900 inline-flex items-center space-x-1"
                             >
                               <Trash2 className="h-4 w-4" />
+                              <span>Удалить</span>
                             </button>
                           </div>
                         </td>
@@ -533,10 +638,10 @@ const AdminDashboard: React.FC = () => {
               </div>
             )}
           </div>
-        </section>
+        </section>}
 
         {/* Events */}
-        <section>
+        {section === 'events' && !showModal && <section>
           <div className="flex justify-between items-center mb-8">
             <h2 className="text-2xl font-bold text-gray-900">Мероприятия</h2>
             <button
@@ -606,7 +711,7 @@ const AdminDashboard: React.FC = () => {
                                   {instantToEventInput(event.datetime).replace('T', ' ')} · Asia/Novosibirsk
                                 </div>
                                 <div className="text-xs text-gray-500">
-                                  {event.publication_status} · {event.event_status}
+                                  {publicationStatusLabels[event.publication_status]} · {eventStatusLabels[event.event_status]}
                                 </div>
                               </div>
                               {event.description && (
@@ -661,20 +766,19 @@ const AdminDashboard: React.FC = () => {
               </div>
             </nav>
           )}
-        </section>
+        </section>}
       </main>
 
-      {/* Modal */}
-      {showModal && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white rounded-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto">
+      {section === 'events' && showModal && (
+        <div className="bg-gray-50 py-4">
+          <div className="bg-white rounded-xl max-w-3xl mx-auto shadow-sm">
             <div className="p-6">
               <div className="flex justify-between items-center mb-6">
                 <h3 className="text-xl font-semibold text-gray-900">
                   {editingEvent ? 'Редактировать мероприятие' : 'Создать мероприятие'}
                 </h3>
                 <button
-                  onClick={() => setShowModal(false)}
+                  onClick={() => { if (!hasUnsavedChanges || window.confirm('Оставить несохранённые изменения?')) { setShowModal(false); navigate('/events'); } }}
                   className="text-gray-400 hover:text-gray-600"
                 >
                   <X className="h-6 w-6" />
@@ -692,10 +796,11 @@ const AdminDashboard: React.FC = () => {
                     type="text"
                     required
                     value={formData.title}
-                    onChange={(e) => setFormData(prev => ({ ...prev, title: e.target.value }))}
-                    className="input-field"
+                    onChange={(e) => { setFormData(prev => ({ ...prev, title: e.target.value })); clearPublicationError('title'); }}
+                    className={`input-field ${publicationErrors.title ? 'border-red-500 ring-1 ring-red-500' : ''}`}
                     placeholder="Введите название мероприятия"
                   />
+                  {publicationErrors.title && <p role="alert" data-publication-error="title" className="text-xs text-red-600 mt-1">{publicationErrors.title}</p>}
                 </div>
 
                 <div>
@@ -722,9 +827,10 @@ const AdminDashboard: React.FC = () => {
                       step="any"
                       required
                       value={formData.datetime}
-                      onChange={(e) => setFormData(prev => ({ ...prev, datetime: e.target.value }))}
-                      className="input-field"
+                      onChange={(e) => { setFormData(prev => ({ ...prev, datetime: e.target.value })); clearPublicationError('datetime'); }}
+                      className={`input-field ${publicationErrors.datetime ? 'border-red-500 ring-1 ring-red-500' : ''}`}
                     />
+                    {publicationErrors.datetime && <p role="alert" data-publication-error="datetime" className="text-xs text-red-600 mt-1">{publicationErrors.datetime}</p>}
                   </div>
 
                   <div>
@@ -735,7 +841,8 @@ const AdminDashboard: React.FC = () => {
                       aria-label="Дата и время окончания Новосибирска"
                       value={formData.end_at || ''}
                       onChange={(e) => setFormData(prev => ({ ...prev, end_at: e.target.value }))}
-                      className="input-field" />
+                      className={`input-field ${publicationErrors.end_at ? 'border-red-500 ring-1 ring-red-500' : ''}`} />
+                    {publicationErrors.end_at && <p role="alert" data-publication-error="end_at" className="text-xs text-red-600 mt-1">{publicationErrors.end_at}</p>}
                   </div>
 
                   <div>
@@ -746,10 +853,11 @@ const AdminDashboard: React.FC = () => {
                       type="text"
                       required
                       value={formData.location}
-                      onChange={(e) => setFormData(prev => ({ ...prev, location: e.target.value }))}
-                      className="input-field"
+                      onChange={(e) => { setFormData(prev => ({ ...prev, location: e.target.value })); clearPublicationError('location'); }}
+                      className={`input-field ${publicationErrors.location ? 'border-red-500 ring-1 ring-red-500' : ''}`}
                       placeholder="Введите место проведения"
                     />
+                    {publicationErrors.location && <p role="alert" data-publication-error="location" className="text-xs text-red-600 mt-1">{publicationErrors.location}</p>}
                   </div>
                 </div>
 
@@ -785,27 +893,44 @@ const AdminDashboard: React.FC = () => {
                 </div>
 
                 <div>
-                  <label htmlFor="event-organizer" className="block text-sm font-medium text-gray-700 mb-2">Организатор</label>
-                  <select id="event-organizer" className="input-field" value={formData.organizer_id ?? ''}
-                    disabled={organizersError}
-                    onChange={e => setFormData(prev => ({ ...prev, organizer_id: e.target.value ? Number(e.target.value) : null }))}>
-                    <option value="">Не указано</option>
-                    {formData.organizer_id && !organizers.some(item => item.id === formData.organizer_id) &&
-                      <option value={formData.organizer_id}>{editingEvent?.organizer?.name || `#${formData.organizer_id}`}</option>}
-                    {organizers.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-                  </select>
+                  <label htmlFor="event-organizer" className="block text-sm font-medium text-gray-700 mb-2">Организатор <span className="text-red-600">*</span></label>
+                  <input id="event-organizer" className={`input-field ${publicationErrors.organizer_id ? 'border-red-500 ring-1 ring-red-500' : ''}`}
+                    placeholder="Найти по названию" value={organizerQuery}
+                    onChange={e => {
+                      const value = e.target.value;
+                      const numericMatch = organizers.find(item => String(item.id) === value);
+                      setOrganizerQuery(numericMatch?.name || value);
+                      setFormData(prev => ({ ...prev, organizer_id: numericMatch?.id ?? null }));
+                      if (numericMatch) clearPublicationError('organizer_id');
+                    }} />
+                  {organizerQuery && <div role="listbox" className="mt-1 rounded border bg-white">
+                    {organizers.filter(item => item.name.toLocaleLowerCase('ru').includes(organizerQuery.toLocaleLowerCase('ru'))).map(item =>
+                      <button key={item.id} type="button" role="option" aria-selected={formData.organizer_id === item.id} className="block w-full px-3 py-2 text-left hover:bg-gray-50"
+                        onClick={() => { setFormData(prev => ({ ...prev, organizer_id: item.id })); setOrganizerQuery(item.name); clearPublicationError('organizer_id'); }}>{item.name}</button>)}
+                  </div>}
+                  {organizerQuery.trim() && !organizers.some(item => item.name.toLocaleLowerCase('ru') === organizerQuery.trim().toLocaleLowerCase('ru')) &&
+                    <button type="button" className="btn-secondary mt-2" onClick={() => { setOrganizerDraft(current => ({ ...current, name: organizerQuery.trim() })); setShowOrganizerCreate(true); }}>Создать организатора</button>}
+                  {showOrganizerCreate && <div className="mt-3 space-y-2 rounded border p-3">
+                    <label className="block">Название <span className="text-red-600">*</span><input aria-label="Название нового организатора" className="input-field" value={organizerDraft.name} onChange={e => setOrganizerDraft(v => ({ ...v, name: e.target.value }))} /></label>
+                    <label className="block">Публичный контакт <span className="text-red-600">*</span><input aria-label="Публичный контакт" className="input-field" value={organizerDraft.public_contact} onChange={e => setOrganizerDraft(v => ({ ...v, public_contact: e.target.value }))} /></label>
+                    {organizerCreateError && <p role="alert" className="text-red-600">{organizerCreateError}</p>}
+                    <button type="button" className="btn-primary" disabled={organizerSaving || !organizerDraft.name.trim() || !organizerDraft.public_contact.trim()} onClick={createOrganizer}>{organizerSaving ? 'Создание…' : 'Подтвердить создание'}</button>
+                  </div>}
                   {organizersError && <p role="alert">Не удалось загрузить организаторов. Текущее значение сохранено.</p>}
                   {!organizersError && organizers.length === 0 && <p>Организаторы пока не заведены. Управление справочником отдельно.</p>}
+                  {publicationErrors.organizer_id && <p role="alert" data-publication-error="organizer_id" className="text-xs text-red-600 mt-1">{publicationErrors.organizer_id}</p>}
                 </div>
                 <div>
-                  <label htmlFor="event-url" className="block text-sm font-medium text-gray-700 mb-2">Событие / регистрация</label>
-                  <input id="event-url" type="url" className="input-field" value={formData.event_url ?? ''}
-                    onChange={e => setFormData(prev => ({ ...prev, event_url: e.target.value || null }))} />
+                  <label htmlFor="event-url" className="block text-sm font-medium text-gray-700 mb-2">Событие / регистрация <span className="text-red-600">*</span></label>
+                  <input id="event-url" type="url" className={`input-field ${publicationErrors.event_url ? 'border-red-500 ring-1 ring-red-500' : ''}`} value={formData.event_url ?? ''}
+                    onChange={e => { setFormData(prev => ({ ...prev, event_url: e.target.value || null })); clearPublicationError('event_url'); }} />
+                  {publicationErrors.event_url && <p role="alert" data-publication-error="event_url" className="text-xs text-red-600 mt-1">{publicationErrors.event_url}</p>}
                 </div>
                 <div>
-                  <label htmlFor="event-source" className="block text-sm font-medium text-gray-700 mb-2">Первоисточник</label>
-                  <input id="event-source" type="url" className="input-field" value={formData.source ?? ''}
-                    onChange={e => setFormData(prev => ({ ...prev, source: e.target.value || null }))} />
+                  <label htmlFor="event-source" className="block text-sm font-medium text-gray-700 mb-2">Первоисточник <span className="text-red-600">*</span></label>
+                  <input id="event-source" type="url" className={`input-field ${publicationErrors.source ? 'border-red-500 ring-1 ring-red-500' : ''}`} value={formData.source ?? ''}
+                    onChange={e => { setFormData(prev => ({ ...prev, source: e.target.value || null })); clearPublicationError('source'); }} />
+                  {publicationErrors.source && <p role="alert" data-publication-error="source" className="text-xs text-red-600 mt-1">{publicationErrors.source}</p>}
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
@@ -939,7 +1064,7 @@ const AdminDashboard: React.FC = () => {
                 <div className="flex space-x-4">
                   <button
                     type="button"
-                    onClick={() => setShowModal(false)}
+                    onClick={() => { setShowModal(false); navigate('/events'); }}
                     className="flex-1 btn-secondary"
                   >
                     Отмена
@@ -954,25 +1079,34 @@ const AdminDashboard: React.FC = () => {
                 </fieldset>
               </form>
               {editingEvent && (
-                <fieldset disabled={saving || editorialBusy || hasUnsavedChanges} className="mt-6 space-y-3">
-                  <p>Публикация: {editingEvent.publication_status} · Событие: {editingEvent.event_status}</p>
-                  <p>Проверено: {editingEvent.verified_at || 'Нет'}</p>
-                  <p className="text-sm text-gray-600">Сначала сохраните и заново откройте форму. Для критичных правок опубликованного события: в черновик → правки → проверка → публикация.</p>
+                <fieldset disabled={saving || editorialBusy || hasUnsavedChanges} className="mt-6 space-y-4 rounded-lg border border-gray-200 bg-gray-50 p-4">
+                  <legend className="px-2 font-semibold text-gray-900">Редакторские действия</legend>
+                  <div aria-label="Готовность к публикации" className="rounded-md bg-white p-3 shadow-sm">
+                    <h4 className="text-sm font-semibold text-gray-900">Готовность к публикации</h4>
+                    <p className={`mt-1 text-sm ${missingPublicationFields ? 'text-amber-700' : 'text-green-700'}`}>
+                      {missingPublicationFields ? `Осталось пунктов: ${missingPublicationFields}` : 'Готово к публикации'}
+                    </p>
+                  </div>
+                  {publicationErrors.verified_at && <p role="alert" data-publication-error="verified_at" className="text-sm text-red-600">{publicationErrors.verified_at}</p>}
+                  {publicationErrors.event_status && <p role="alert" data-publication-error="event_status" className="text-sm text-red-600">{publicationErrors.event_status}</p>}
+                  <p>Публикация: <strong>{publicationStatusLabels[editingEvent.publication_status]}</strong> · Событие: <strong>{eventStatusLabels[editingEvent.event_status]}</strong></p>
+                  <p>Проверено: <strong>{editingEvent.verified_at || 'Нет'}</strong></p>
+                  <p className="text-sm text-gray-600">Сначала сохраните изменения. Затем подтвердите проверку и выберите «Опубликовано». Для критичных правок опубликованного события: в черновик → правки → проверка → публикация.</p>
                   <button type="button" className="btn-secondary" onClick={() => handleEditorial(() => eventsApi.verify(editingEvent.id))}>Подтвердить проверку</button>
                   <label className="block">Статус публикации
-                    <select aria-label="Статус публикации" value={editingEvent.publication_status}
+                    <select className="input-field mt-1" aria-label="Статус публикации" value={editingEvent.publication_status}
                       onChange={e => {
                         const status = e.target.value as PublicationStatus;
-                        handleEditorial(() => eventsApi.changePublication(editingEvent.id, status));
+                        handleEditorial(() => eventsApi.changePublication(editingEvent.id, status), status === 'published');
                       }}>
                       <option value="draft">Черновик</option><option value="published">Опубликовано</option><option value="archived">Архив</option>
                     </select>
                   </label>
                   <label className="block">Статус мероприятия
-                    <select aria-label="Статус мероприятия" value={editingEvent.event_status}
+                    <select className="input-field mt-1" aria-label="Статус мероприятия" value={editingEvent.event_status}
                       onChange={e => {
                         const status = e.target.value as EventStatus;
-                        handleEditorial(() => eventsApi.changeStatus(editingEvent.id, status));
+                        handleEditorial(() => eventsApi.changeStatus(editingEvent.id, status), false);
                       }}>
                       <option value="scheduled">Запланировано</option><option value="cancelled">Отменено</option><option value="postponed">Перенесено</option>
                     </select>
@@ -1013,7 +1147,7 @@ const AdminDashboard: React.FC = () => {
                     required
                     value={categoryFormData.name}
                     onChange={(e) => handleCategoryNameChange(e.target.value)}
-                    className="input-field"
+                    className="input-field w-full"
                     placeholder="Например, Концерты"
                   />
                 </div>
@@ -1026,30 +1160,22 @@ const AdminDashboard: React.FC = () => {
                     type="text"
                     value={categoryFormData.slug || ''}
                     onChange={(e) => handleCategorySlugChange(e.target.value)}
-                    className="input-field"
-                    placeholder="konce-rty"
+                    className="input-field w-full"
+                    placeholder="koncer-ty"
                   />
-                  <p className="text-xs text-gray-500 mt-1">
-                    Используется в адресной строке и фильтрах. Допустимы латинские буквы, цифры и дефис.
-                  </p>
                 </div>
 
-                <div className="flex items-center justify-between bg-gray-50 border border-gray-200 rounded-lg px-4 py-3">
-                  <div>
-                    <p className="text-sm font-medium text-gray-700">Категория активна</p>
-                    <p className="text-xs text-gray-500">Неактивные категории не отображаются на сайте</p>
-                  </div>
+                <label className="flex items-center space-x-3">
                   <input
                     type="checkbox"
-                    checked={categoryFormData.is_active !== false}
-                    onChange={(e) =>
-                      setCategoryFormData(prev => ({ ...prev, is_active: e.target.checked }))
-                    }
-                    className="h-5 w-5 text-primary-600 border-gray-300 rounded focus:ring-primary-500"
+                    checked={categoryFormData.is_active}
+                    onChange={(e) => setCategoryFormData({ ...categoryFormData, is_active: e.target.checked })}
+                    className="w-4 h-4 rounded border-gray-300"
                   />
-                </div>
+                  <span className="text-sm text-gray-700">Активна</span>
+                </label>
 
-                <div className="flex space-x-4">
+                <div className="flex space-x-4 pt-6 border-t border-gray-200">
                   <button
                     type="button"
                     onClick={() => {
@@ -1073,7 +1199,7 @@ const AdminDashboard: React.FC = () => {
           </div>
         </div>
       )}
-    </div>
+    </>
   );
 };
 

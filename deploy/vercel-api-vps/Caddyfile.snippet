@@ -1,0 +1,16 @@
+# Блок ДОБАВИТЬ в конец /opt/club_bot/Caddyfile (Caddy бота). Существующий блок не менять.
+# Замените afisha-demo.duckdns.org на свой поддомен.
+afisha-demo.duckdns.org {
+	encode gzip
+
+	request_body {
+		max_size 6MB
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		-Server
+	}
+
+	reverse_proxy afisha-backend:8039
+}
