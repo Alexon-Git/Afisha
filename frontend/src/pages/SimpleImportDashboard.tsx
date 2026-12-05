@@ -36,7 +36,7 @@ export default function SimpleImportDashboard() {
 
   const fetchSources = async () => {
     try {
-      const token = localStorage.getItem('token');
+      const token = localStorage.getItem('access_token');
       const response = await fetch('/api/admin/import/sources', {
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -61,7 +61,7 @@ export default function SimpleImportDashboard() {
     setEvents([]);
 
     try {
-      const token = localStorage.getItem('token');
+      const token = localStorage.getItem('access_token');
       const response = await fetch('/api/admin/import/fetch', {
         method: 'POST',
         headers: {
@@ -112,7 +112,7 @@ export default function SimpleImportDashboard() {
     setSuccess('');
 
     try {
-      const token = localStorage.getItem('token');
+      const token = localStorage.getItem('access_token');
       const eventsToCreate = Array.from(selectedEvents).map(i => events[i]);
 
       const response = await fetch('/api/admin/import/create', {
@@ -137,7 +137,7 @@ export default function SimpleImportDashboard() {
 
       // Redirect to events list after a delay
       setTimeout(() => {
-        navigate('/admin/');
+        navigate('/events');
       }, 2000);
     } catch (err: any) {
       setError(err.message);
