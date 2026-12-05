@@ -5,7 +5,7 @@ from sqlalchemy.orm import Session
 from pydantic import BaseModel
 
 from ..database import get_db
-from ..auth import get_current_admin
+from ..auth.auth import get_current_admin_user
 from ..models import User
 from ..services.event_import_service import EventImportService
 
@@ -42,7 +42,7 @@ class CreateEventsRequest(BaseModel):
 
 @router.get("/sources", response_model=List[ImportSourceResponse])
 async def get_import_sources(
-    current_user: User = Depends(get_current_admin),
+    current_user: User = Depends(get_current_admin_user),
     db: Session = Depends(get_db),
 ):
     """Get list of available import sources."""
@@ -53,7 +53,7 @@ async def get_import_sources(
 
 @router.post("/fetch")
 async def fetch_events_from_sources(
-    current_user: User = Depends(get_current_admin),
+    current_user: User = Depends(get_current_admin_user),
     db: Session = Depends(get_db),
 ):
     """Fetch new events from all sources (excluding duplicates)."""
@@ -73,7 +73,7 @@ async def fetch_events_from_sources(
 @router.post("/create")
 async def create_events_from_import(
     request: CreateEventsRequest,
-    current_user: User = Depends(get_current_admin),
+    current_user: User = Depends(get_current_admin_user),
     db: Session = Depends(get_db),
 ):
     """Create events from selected imported data."""
