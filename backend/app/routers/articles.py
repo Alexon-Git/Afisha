@@ -15,6 +15,7 @@ from ..services.exceptions import ArticleNotFoundError
 router = APIRouter(prefix="/articles", tags=["articles"])
 
 
+@router.get("", response_model=PaginatedArticles, include_in_schema=False)
 @router.get("/", response_model=PaginatedArticles)
 def list_articles(page: int = Query(1, ge=1), limit: int = Query(12, ge=1, le=50),
                   category: Optional[str] = Query(None, max_length=64),

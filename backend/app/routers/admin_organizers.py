@@ -66,6 +66,7 @@ def commit_organizer(db: Session, organizer: Organizer) -> Organizer:
     return organizer
 
 
+@router.get("", response_model=list[OrganizerOption], include_in_schema=False)
 @router.get("/", response_model=list[OrganizerOption])
 def list_organizers(db: Session = Depends(get_db)):
     return db.scalars(select(Organizer).order_by(Organizer.name, Organizer.id)).all()

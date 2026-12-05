@@ -12,6 +12,7 @@ from ..services.exceptions import CategoryNotFoundError, EventNotFoundError, Inv
 router = APIRouter(prefix="/events", tags=["events"])
 
 
+@router.get("", response_model=PaginatedEvents, include_in_schema=False)
 @router.get("/", response_model=PaginatedEvents)
 def read_events(
     page: int = 1,

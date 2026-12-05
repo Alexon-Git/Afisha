@@ -23,6 +23,7 @@ def editorial_action(action):
         raise HTTPException(status_code=422, detail={"message": str(exc), "fields": exc.fields}) from exc
 
 
+@router.get("", response_model=PaginatedEvents, include_in_schema=False)
 @router.get("/", response_model=PaginatedEvents)
 def list_events(page: int = 1, limit: int = 10, date: Optional[str] = None,
                 date_from: Optional[str] = None, date_to: Optional[str] = None,

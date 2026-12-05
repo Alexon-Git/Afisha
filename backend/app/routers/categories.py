@@ -12,6 +12,7 @@ from ..services.exceptions import CategoryAlreadyExistsError, CategoryNotFoundEr
 router = APIRouter(prefix="/categories", tags=["categories"])
 
 
+@router.get("", response_model=List[Category], include_in_schema=False)
 @router.get("/", response_model=List[Category])
 def list_categories(
     include_inactive: bool = Query(False, description="Возвращать ли неактивные категории"),

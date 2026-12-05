@@ -26,6 +26,7 @@ def run(action):
         raise HTTPException(status_code=422, detail={"message": str(exc), "fields": exc.fields}) from exc
 
 
+@router.get("", response_model=AdminPaginatedArticles, include_in_schema=False)
 @router.get("/", response_model=AdminPaginatedArticles)
 def list_articles(page: int = Query(1, ge=1), limit: int = Query(20, ge=1, le=50),
                   status: Optional[str] = None, service: ArticleService = Depends(get_article_service)):
