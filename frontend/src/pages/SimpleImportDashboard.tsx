@@ -1,0 +1,388 @@
+import React, { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+
+interface ImportSource {
+  name: string;
+  url: string;
+}
+
+interface ImportedEvent {
+  source_name: string;
+  source_url: string;
+  title: string;
+  description: string | null;
+  start_at: string | null;
+  end_at: string | null;
+  location: string | null;
+  organizer_name: string | null;
+  category: string | null;
+  price: number | null;
+  image_url: string | null;
+  event_url: string | null;
+}
+
+export default function SimpleImportDashboard() {
+  const [sources, setSources] = useState<ImportSource[]>([]);
+  const [events, setEvents] = useState<ImportedEvent[]>([]);
+  const [selectedEvents, setSelectedEvents] = useState<Set<number>>(new Set());
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    fetchSources();
+  }, []);
+
+  const fetchSources = async () => {
+    try {
+      const token = localStorage.getItem('token');
+      const response = await fetch('/api/admin/import/sources', {
+        headers: {
+          'Authorization': `Bearer ${token}`,
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error('Ошибка загрузки источников');
+      }
+
+      const data = await response.json();
+      setSources(data);
+    } catch (err: any) {
+      setError(err.message);
+    }
+  };
+
+  const fetchEvents = async () => {
+    setLoading(true);
+    setError('');
+    setSuccess('');
+    setEvents([]);
+
+    try {
+      const token = localStorage.getItem('token');
+      const response = await fetch('/api/admin/import/fetch', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+      });
+
+      if (!response.ok) {
+        throw new Error('Ошибка при загрузке мероприятий');
+      }
+
+      const data = await response.json();
+      setEvents(data.events);
+      setSuccess(`Найдено ${data.count} новых мероприятий`);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const toggleEvent = (index: number) => {
+    const newSelected = new Set(selectedEvents);
+    if (newSelected.has(index)) {
+      newSelected.delete(index);
+    } else {
+      newSelected.add(index);
+    }
+    setSelectedEvents(newSelected);
+  };
+
+  const removeEvent = (index: number) => {
+    setEvents(events.filter((_, i) => i !== index));
+    const newSelected = new Set(selectedEvents);
+    newSelected.delete(index);
+    setSelectedEvents(newSelected);
+  };
+
+  const createEvents = async () => {
+    if (selectedEvents.size === 0) {
+      setError('Выберите хотя бы одно мероприятие');
+      return;
+    }
+
+    setLoading(true);
+    setError('');
+    setSuccess('');
+
+    try {
+      const token = localStorage.getItem('token');
+      const eventsToCreate = Array.from(selectedEvents).map(i => events[i]);
+
+      const response = await fetch('/api/admin/import/create', {
+        method: 'POST',
+        headers: {
+          'Authorization': `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ events: eventsToCreate }),
+      });
+
+      if (!response.ok) {
+        throw new Error('Ошибка при создании мероприятий');
+      }
+
+      const data = await response.json();
+      setSuccess(`Создано ${data.created_count} мероприятий как черновики`);
+
+      // Clear selected and created events
+      setEvents(events.filter((_, i) => !selectedEvents.has(i)));
+      setSelectedEvents(new Set());
+
+      // Redirect to events list after a delay
+      setTimeout(() => {
+        navigate('/admin/');
+      }, 2000);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const formatDate = (dateStr: string | null) => {
+    if (!dateStr) return 'Дата не указана';
+    try {
+      const date = new Date(dateStr);
+      return date.toLocaleString('ru-RU', {
+        day: '2-digit',
+        month: '2-digit',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    } catch {
+      return dateStr;
+    }
+  };
+
+  const formatPrice = (price: number | null) => {
+    if (price === null) return 'Цена не указана';
+    if (price === 0) return 'Бесплатно';
+    return `${price} ₽`;
+  };
+
+  return (
+    <div className="container mx-auto px-4 py-8 max-w-7xl">
+      <div className="mb-6">
+        <a href="/admin/" className="text-blue-600 hover:underline mb-4 inline-block">
+          ← Вернуться к мероприятиям
+        </a>
+        <h1 className="text-3xl font-bold text-gray-900">Импорт мероприятий</h1>
+        <p className="mt-2 text-gray-600">
+          Автоматический импорт мероприятий из проверенных источников
+        </p>
+      </div>
+
+      {/* Sources Section */}
+      <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
+        <h2 className="text-xl font-semibold text-gray-900 mb-4">Источники</h2>
+        {sources.length > 0 ? (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
+            {sources.map((source, index) => (
+              <div key={index} className="flex items-center p-4 bg-gray-50 rounded-lg">
+                <div className="flex-shrink-0 w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
+                  <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" />
+                  </svg>
+                </div>
+                <div className="ml-4">
+                  <p className="font-medium text-gray-900">{source.name}</p>
+                  <p className="text-sm text-gray-500">{source.url}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="text-gray-500">Источники не найдены</p>
+        )}
+
+        <button
+          onClick={fetchEvents}
+          disabled={loading || sources.length === 0}
+          className="w-full md:w-auto px-6 py-3 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
+        >
+          {loading ? (
+            <span className="flex items-center justify-center">
+              <svg className="animate-spin -ml-1 mr-3 h-5 w-5 text-white" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+              </svg>
+              Загрузка...
+            </span>
+          ) : (
+            'Загрузить новые мероприятия'
+          )}
+        </button>
+      </div>
+
+      {/* Messages */}
+      {error && (
+        <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-6" role="alert">
+          <p>{error}</p>
+        </div>
+      )}
+
+      {success && (
+        <div className="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg mb-6" role="status">
+          <p>{success}</p>
+        </div>
+      )}
+
+      {/* Events Grid */}
+      {events.length > 0 && (
+        <>
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-xl font-semibold text-gray-900">
+              Найдено мероприятий: {events.length}
+            </h2>
+            <div className="text-sm text-gray-600">
+              Выбрано: {selectedEvents.size}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-6">
+            {events.map((event, index) => (
+              <div
+                key={index}
+                className={`bg-white rounded-lg shadow-sm border-2 transition-all ${
+                  selectedEvents.has(index)
+                    ? 'border-blue-500 ring-2 ring-blue-200'
+                    : 'border-gray-200 hover:border-gray-300'
+                }`}
+              >
+                {/* Event Image */}
+                {event.image_url && (
+                  <div className="relative h-48 bg-gray-200 rounded-t-lg overflow-hidden">
+                    <img
+                      src={event.image_url}
+                      alt={event.title}
+                      className="w-full h-full object-cover"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).style.display = 'none';
+                      }}
+                    />
+                  </div>
+                )}
+
+                <div className="p-4">
+                  {/* Source Badge */}
+                  <span className="inline-block px-2 py-1 text-xs font-medium text-blue-700 bg-blue-100 rounded-full mb-2">
+                    {event.source_name}
+                  </span>
+
+                  {/* Title */}
+                  <h3 className="text-lg font-semibold text-gray-900 mb-2 line-clamp-2">
+                    {event.title}
+                  </h3>
+
+                  {/* Description */}
+                  {event.description && (
+                    <p className="text-sm text-gray-600 mb-3 line-clamp-3">
+                      {event.description}
+                    </p>
+                  )}
+
+                  {/* Meta Info */}
+                  <div className="space-y-2 text-sm text-gray-700 mb-4">
+                    <div className="flex items-center">
+                      <svg className="w-4 h-4 mr-2 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
+                      </svg>
+                      {formatDate(event.start_at)}
+                    </div>
+
+                    {event.location && (
+                      <div className="flex items-center">
+                        <svg className="w-4 h-4 mr-2 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z" />
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 11a3 3 0 11-6 0 3 3 0 016 0z" />
+                        </svg>
+                        {event.location}
+                      </div>
+                    )}
+
+                    <div className="flex items-center">
+                      <svg className="w-4 h-4 mr-2 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                      </svg>
+                      {formatPrice(event.price)}
+                    </div>
+
+                    {event.organizer_name && (
+                      <div className="flex items-center">
+                        <svg className="w-4 h-4 mr-2 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+                        </svg>
+                        {event.organizer_name}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Action Buttons */}
+                  <div className="flex gap-2">
+                    <button
+                      onClick={() => toggleEvent(index)}
+                      className={`flex-1 px-4 py-2 rounded-lg font-medium transition-colors ${
+                        selectedEvents.has(index)
+                          ? 'bg-blue-600 text-white hover:bg-blue-700'
+                          : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+                      }`}
+                    >
+                      {selectedEvents.has(index) ? '✓ Выбрано' : 'Выбрать'}
+                    </button>
+                    <button
+                      onClick={() => removeEvent(index)}
+                      className="px-4 py-2 bg-red-50 text-red-600 rounded-lg font-medium hover:bg-red-100 transition-colors"
+                    >
+                      Удалить
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          {/* Create Button */}
+          <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="text-lg font-semibold text-gray-900">
+                  Готово к добавлению: {selectedEvents.size} мероприятий
+                </p>
+                <p className="text-sm text-gray-600 mt-1">
+                  Мероприятия будут добавлены как черновики для дальнейшей проверки
+                </p>
+              </div>
+              <button
+                onClick={createEvents}
+                disabled={loading || selectedEvents.size === 0}
+                className="px-8 py-3 bg-green-600 text-white font-medium rounded-lg hover:bg-green-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
+              >
+                Добавить выбранные
+              </button>
+            </div>
+          </div>
+        </>
+      )}
+
+      {!loading && events.length === 0 && !error && !success && (
+        <div className="bg-gray-50 rounded-lg border-2 border-dashed border-gray-300 p-12 text-center">
+          <svg className="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
+          </svg>
+          <h3 className="mt-2 text-sm font-medium text-gray-900">Нет мероприятий</h3>
+          <p className="mt-1 text-sm text-gray-500">
+            Нажмите кнопку "Загрузить новые мероприятия" для начала импорта
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}

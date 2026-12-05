@@ -1,0 +1,60 @@
+"""Base parser class for event sources."""
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Optional, List
+
+
+@dataclass
+class ParsedEvent:
+    """Parsed event data from external source."""
+    source_name: str
+    source_url: str
+    title: str
+    description: Optional[str]
+    start_at: Optional[datetime]
+    end_at: Optional[datetime]
+    location: Optional[str]
+    organizer_name: Optional[str]
+    category: Optional[str]
+    price: Optional[int]  # 0 for free, None for unknown
+    image_url: Optional[str]
+    event_url: Optional[str]
+
+    def to_dict(self):
+        """Convert to dictionary for API response."""
+        return {
+            'source_name': self.source_name,
+            'source_url': self.source_url,
+            'title': self.title,
+            'description': self.description,
+            'start_at': self.start_at.isoformat() if self.start_at else None,
+            'end_at': self.end_at.isoformat() if self.end_at else None,
+            'location': self.location,
+            'organizer_name': self.organizer_name,
+            'category': self.category,
+            'price': self.price,
+            'image_url': self.image_url,
+            'event_url': self.event_url,
+        }
+
+
+class BaseParser(ABC):
+    """Base class for event parsers."""
+
+    @property
+    @abstractmethod
+    def source_name(self) -> str:
+        """Name of the source."""
+        pass
+
+    @property
+    @abstractmethod
+    def source_url(self) -> str:
+        """Base URL of the source."""
+        pass
+
+    @abstractmethod
+    async def fetch_events(self) -> List[ParsedEvent]:
+        """Fetch and parse events from the source."""
+        pass

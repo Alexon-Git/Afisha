@@ -2,6 +2,7 @@ import React from 'react';
 import { BrowserRouter as Router, Navigate, Outlet, Routes, Route } from 'react-router-dom';
 import { Toaster } from 'react-hot-toast';
 import ImportDashboard from './pages/ImportDashboard';
+import SimpleImportDashboard from './pages/SimpleImportDashboard';
 import ArticlesAdmin from './pages/ArticlesAdmin';
 import AdminLogin from './pages/AdminLogin';
 import AdminDashboard from './pages/AdminDashboard';
@@ -25,7 +26,8 @@ function App() {
             <Route path="/events/:id/edit" element={<AdminDashboard key="event-edit" section="events" embedded />} />
             <Route path="/categories" element={<AdminDashboard key="categories-list" section="categories" embedded />} />
             <Route path="/organizers" element={<OrganizersAdmin />} />
-            <Route path="/import" element={<ImportDashboard />} />
+            <Route path="/import" element={<SimpleImportDashboard />} />
+            <Route path="/import/advanced" element={<ImportDashboard />} />
             <Route path="/articles" element={<ArticlesAdmin />} />
             <Route path="/placement-requests" element={<PlacementRequestsAdmin />} />
           </Route>
