@@ -2,7 +2,7 @@
 
 ## MVP Demo — исправление Mixed Content (2026-12-05, ветка `MVP`)
 
-**Статус:** исправлено локально, коммит `1b8ab90` в ветке `MVP`, не push. Требуется push для CI/CD и финальной проверки через Vercel.
+**Статус:** исправлено и выкачено. Коммиты `1b8ab90`, `758d8c4` в `MVP`, CI run 47492242668 обновил backend на VPS. Curl через Vercel не возвращает `location` (200/403), владелец подтвердил работу админки в браузере.
 
 **Проблема:** запросы admin панели `https://afisha-m4xr.vercel.app/admin/events` к `/api/admin/events/?page=1&limit=50`, `/api/categories/?include_inactive=true`, `/api/admin/organizers/` возвращали `HTTP 307 location: http://afisha-demo.duckdns.org/...` → Mixed Content блокировка в браузере.
 
@@ -14,9 +14,9 @@
 
 **Проверено:** backend pytest 672 passed, 171 skipped; curl-диагностика до исправления подтвердила 307 на `/admin/events` без слеша и 403 со слешем (ожидаемо без auth); `git diff --check` OK.
 
-**Не проверено:** финальная проверка через Vercel после деплоя нового образа backend. CI `.github/workflows/build-demo-image.yml` автоматически собирает и деплоит при пуше в `MVP`.
+**Не проверено агентом:** запросы админа с токеном (проверены владельцем в браузере).
 
-**Альтернативы:** (1) Caddy `rewrite @noslash {path}/` на VPS (подготовлен snippet, не применён) обходит проблему без пересборки, но не устраняет причину; (2) `--proxy-headers --forwarded-allow-ips=<ip>` требует изменения CMD и точного доверенного IP Caddy.
+**Альтернативы:** (1) Caddy `rewrite @noslash {path}/` на VPS (черновик snippet не коммитился и не применялся, после исправления backend не нужен) обходит проблему без пересборки, но не устраняет причину; (2) `--proxy-headers --forwarded-allow-ips=<ip>` требует изменения CMD и точного доверенного IP Caddy.
 
 **Команды проверки после деплоя:**
 ```bash
