@@ -15,7 +15,7 @@
   2. После успешного деплоя проверить: `curl -sI "https://afisha-m4xr.vercel.app/api/categories/?include_inactive=true" | grep -iE '^(HTTP|location)'` — ожидается `HTTP/2 200` или `401` без строки `location`.
   3. Открыть `https://afisha-m4xr.vercel.app/admin/events` с Cmd+Shift+R (обход кеша браузера), проверить отсутствие Mixed Content в консоли и загрузку списка событий.
 - **Статус:** задача закрыта, Caddy-правило не потребовалось.
-- **Ограничения:** `public/next.config.ts` имеет два rewrite-правила (`/api/:path*/` и `/api/:path*`), но они не устранили проблему на Vercel (причина неизвестна, локальный Next.js dev правильно проксировал слеш). Правила оставлены как есть, вреда не приносят. Правка `deploy/vercel-api-vps/Caddyfile.snippet` (`@noslash`/`rewrite`) осталась в рабочей папке, не закоммичена и на VPS не применялась; после исправления backend она не нужна.
+- **Ограничения:** `public/next.config.ts` имеет два rewrite-правила (`/api/:path*/` и `/api/:path*`), но они не устранили проблему на Vercel (причина неизвестна, локальный Next.js dev правильно проксировал слеш). Правила оставлены как есть, вреда не приносят. Черновая правка `deploy/vercel-api-vps/Caddyfile.snippet` (`@noslash`/`rewrite`) откачена, на VPS не применялась и не нужна.
 
 ## PR-17 — SEO-блог (2026-11-25, ветка `feature/pr17-seo-blog`, PR на review)
 
