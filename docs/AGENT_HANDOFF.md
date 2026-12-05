@@ -1,5 +1,21 @@
 # Передача контекста следующему агенту — Afisha
 
+## MVP Demo — исправление 307 http:// редиректов (2026-12-05, ветка `MVP`, коммит `1b8ab90`)
+
+- **Проблема:** админка на `https://afisha-m4xr.vercel.app/admin/events` получала Mixed Content: запросы `/api/admin/events/?page=1&limit=50`, `/api/categories/?include_inactive=true`, `/api/admin/organizers/` возвращали `HTTP 307 location: http://afisha-demo.duckdns.org/...`. Browser блокировал редирект с HTTPS на HTTP.
+- **Первопричина:** FastAPI автоматически редиректит `/path` → `/path/` когда определён только слешевый маршрут. Uvicorn запущен с `--no-proxy-headers` (намеренно, для rate-limit client IP), поэтому `Location` строится как `http://` вместо `https://`. Vercel проксирует этот редирект браузеру → Mixed Content.
+- **Решение:** добавлен дублирующий `@router.get("", include_in_schema=False)` перед каждым `@router.get("/")` на семи списковых эндпоинтах (`/categories`, `/events`, `/articles`, `/admin/events`, `/admin/organizers`, `/admin/articles`, `/admin/placement-requests`). Теперь оба варианта пути возвращают данные без редиректа.
+- **Файлы:** `backend/app/routers/{categories,events,articles,admin_events,admin_organizers,admin_articles,admin_placement_requests}.py` (+1 строка каждый), новый `backend/tests/test_trailing_slash_307.py` (10 регрессий).
+- **Проверено:** backend pytest **672 passed, 171 skipped**; новые регрессии 10/10 passed; `git diff --check` OK. Curl-диагностика до исправления подтвердила `307 location: http://` при запросе без слеша; после — ожидается 200/401 без `location`.
+- **Не проверено:** финальная проверка через Vercel после пересборки образа backend и его деплоя на VPS. Образ `ghcr.io/.../afisha-backend-demo:mvp` ещё не пересобран; CI `.github/workflows/build-demo-image.yml` запускается при пуше в `MVP` с изменениями `backend/**` или `deploy/vercel-api-vps/**`.
+- **Альтернативы не реализованы:** (1) включение `--proxy-headers --forwarded-allow-ips=<caddy_ip>` требует изменения `Dockerfile.demo` CMD и конфигурации сети, что менее безопасно без точного доверенного IP; (2) правка Caddy на VPS (добавление `rewrite @noslash {path}/` для списковых путей в `Caddyfile`) обходит проблему без пересборки backend, но не устраняет первопричину.
+- **Инструкции для обновления backend на VPS:**
+  1. Коммит уже в ветке `MVP` (`1b8ab90`). Push запустит CI сборку образа и автоматический деплой на VPS через GitHub Actions.
+  2. После успешного деплоя проверить: `curl -sI "https://afisha-m4xr.vercel.app/api/categories/?include_inactive=true" | grep -iE '^(HTTP|location)'` — ожидается `HTTP/2 200` или `401` без строки `location`.
+  3. Открыть `https://afisha-m4xr.vercel.app/admin/events` с Cmd+Shift+R (обход кеша браузера), проверить отсутствие Mixed Content в консоли и загрузку списка событий.
+- **Следующее действие:** явный push ветки `MVP` для запуска CI/CD, затем проверка через браузер. Если исправление подтверждено, закрыть задачу. Если 307 остаётся, применить Caddy-правило на VPS как fallback (инструкция в `deploy/vercel-api-vps/Caddyfile.snippet`, строки 17-18).
+- **Ограничения:** `public/next.config.ts` имеет два rewrite-правила (`/api/:path*/` и `/api/:path*`), но они не устранили проблему на Vercel (причина неизвестна, локальный Next.js dev правильно проксировал слеш). Правила оставлены как есть, вреда не приносят. Файл `deploy/vercel-api-vps/Caddyfile.snippet` изменён (добавлен комментарий и `@noslash`/`rewrite`), но не закоммичен и не применён на VPS; это запасной вариант.
+
 ## PR-17 — SEO-блог (2026-11-25, ветка `feature/pr17-seo-blog`, PR на review)
 
 - Backend: модель `Article` (`articles`, миграция `0009_articles` от `0008_event_pricing`), сервис `ArticleService`, публичные `GET /articles/`, `/articles/categories`, `/articles/{slug}` (только published, иначе 404), админские `/admin/articles/` (GET/POST/PUT, `publish`, `unpublish`, `archive`, `upload-cover`) под JWT.

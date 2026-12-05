@@ -1,5 +1,36 @@
 # Контекст разработки Afisha — технический снимок
 
+## MVP Demo — исправление Mixed Content (2026-12-05, ветка `MVP`)
+
+**Статус:** исправлено локально, коммит `1b8ab90` в ветке `MVP`, не push. Требуется push для CI/CD и финальной проверки через Vercel.
+
+**Проблема:** запросы admin панели `https://afisha-m4xr.vercel.app/admin/events` к `/api/admin/events/?page=1&limit=50`, `/api/categories/?include_inactive=true`, `/api/admin/organizers/` возвращали `HTTP 307 location: http://afisha-demo.duckdns.org/...` → Mixed Content блокировка в браузере.
+
+**Причина:** FastAPI редиректит `/path` → `/path/` (307), uvicorn с `--no-proxy-headers` строит `Location` как `http://` вместо `https://`. Vercel проксирует редирект браузеру.
+
+**Решение:** каждый списковый endpoint получил дублирующий маршрут без слеша: `@router.get("", include_in_schema=False)` перед `@router.get("/")`. Затронуты 7 роутеров: `categories`, `events`, `articles`, `admin_events`, `admin_organizers`, `admin_articles`, `admin_placement_requests`.
+
+**Регрессионный тест:** `backend/tests/test_trailing_slash_307.py` (10 passed) проверяет отсутствие 307 для путей без слеша.
+
+**Проверено:** backend pytest 672 passed, 171 skipped; curl-диагностика до исправления подтвердила 307 на `/admin/events` без слеша и 403 со слешем (ожидаемо без auth); `git diff --check` OK.
+
+**Не проверено:** финальная проверка через Vercel после деплоя нового образа backend. CI `.github/workflows/build-demo-image.yml` автоматически собирает и деплоит при пуше в `MVP`.
+
+**Альтернативы:** (1) Caddy `rewrite @noslash {path}/` на VPS (подготовлен snippet, не применён) обходит проблему без пересборки, но не устраняет причину; (2) `--proxy-headers --forwarded-allow-ips=<ip>` требует изменения CMD и точного доверенного IP Caddy.
+
+**Команды проверки после деплоя:**
+```bash
+curl -sI "https://afisha-m4xr.vercel.app/api/categories/?include_inactive=true" | grep -iE '^(HTTP|location)'
+# Ожидается: HTTP/2 200 или 401, без location
+
+curl -sI "https://afisha-m4xr.vercel.app/api/admin/events/?page=1&limit=50" | grep -iE '^(HTTP|location)'
+# То же
+```
+
+Затем Cmd+Shift+R на `https://afisha-m4xr.vercel.app/admin/events`, проверить консоль (нет Mixed Content) и загрузку данных.
+
+**Ограничения:** `public/next.config.ts` имеет rewrites `/api/:path*/` и `/api/:path*`, но на Vercel они не сохранили слеш (причина неизвестна); локальный Next.js dev работал правильно. Правила оставлены без изменений.
+
 ## PR-17 — SEO-блог (2026-11-25, ветка `feature/pr17-seo-blog`, PR на review)
 
 - Backend: модель `Article` (`articles`, миграция `0009_articles` от `0008_event_pricing`), сервис `ArticleService`, публичные `GET /articles/`, `/articles/categories`, `/articles/{slug}` (только published, иначе 404), админские `/admin/articles/` (GET/POST/PUT, `publish`, `unpublish`, `archive`, `upload-cover`) под JWT.
