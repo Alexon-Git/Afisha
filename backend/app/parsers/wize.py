@@ -1,0 +1,171 @@
+"""Parser for wize.ru events."""
+import re
+from datetime import datetime
+from typing import List, Optional
+from bs4 import BeautifulSoup
+import httpx
+from .base import BaseParser, ParsedEvent
+
+
+class WizeParser(BaseParser):
+    """Parser for wize.ru business events."""
+
+    @property
+    def source_name(self) -> str:
+        return "Wize"
+
+    @property
+    def source_url(self) -> str:
+        return "https://wize.ru"
+
+    def _parse_datetime(self, date_str: str) -> Optional[datetime]:
+        """Parse date string to datetime."""
+        if not date_str:
+            return None
+
+        date_str = re.sub(r'\s+', ' ', date_str.strip())
+
+        formats = [
+            "%d.%m.%Y %H:%M",
+            "%Y-%m-%dT%H:%M:%S",
+            "%Y-%m-%d %H:%M",
+        ]
+
+        months_ru = {
+            'января': '01', 'февраля': '02', 'марта': '03', 'апреля': '04',
+            'мая': '05', 'июня': '06', 'июля': '07', 'августа': '08',
+            'сентября': '09', 'октября': '10', 'ноября': '11', 'декабря': '12',
+        }
+
+        for ru_month, num in months_ru.items():
+            if ru_month in date_str.lower():
+                date_str = re.sub(ru_month, num, date_str, flags=re.IGNORECASE)
+                break
+
+        for fmt in formats:
+            try:
+                return datetime.strptime(date_str, fmt)
+            except ValueError:
+                continue
+
+        return None
+
+    async def fetch_events(self) -> List[ParsedEvent]:
+        """Fetch events from wize.ru."""
+        events = []
+
+        async with httpx.AsyncClient(
+            timeout=30.0,
+            follow_redirects=True,
+            headers={
+                'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36'
+            }
+        ) as client:
+            try:
+                # Fetch main page - wize.ru is Next.js/React based
+                response = await client.get(f"{self.source_url}/")
+                response.raise_for_status()
+
+                soup = BeautifulSoup(response.text, 'html.parser')
+
+                # Look for event links - they use /event/{slug} pattern
+                event_links = []
+
+                for link in soup.find_all('a', href=True):
+                    href = link['href']
+                    # Match /event/{slug} pattern
+                    if href.startswith('/event/') and href != '/event/':
+                        full_url = f"{self.source_url}{href}"
+                        if full_url not in event_links:
+                            event_links.append(full_url)
+
+                # Limit requests
+                event_links = event_links[:20]
+
+                for event_url in event_links:
+                    try:
+                        event = await self._parse_event_page(client, event_url)
+                        if event:
+                            events.append(event)
+                    except Exception as e:
+                        print(f"Error parsing wize event {event_url}: {e}")
+                        continue
+
+            except Exception as e:
+                print(f"Error fetching from wize.ru: {e}")
+                # Don't raise - return empty list if source unavailable
+                pass
+
+        return events
+
+    async def _parse_event_page(self, client: httpx.AsyncClient, url: str) -> Optional[ParsedEvent]:
+        """Parse individual event page."""
+        try:
+            response = await client.get(url)
+            response.raise_for_status()
+
+            soup = BeautifulSoup(response.text, 'html.parser')
+
+            # Extract meta information
+            title = None
+            description = None
+            image_url = None
+
+            og_title = soup.find('meta', property='og:title')
+            if og_title:
+                title = og_title.get('content', '').strip()
+
+            if not title:
+                title_tag = soup.find('title')
+                if title_tag:
+                    title = title_tag.text.split('|')[0].strip()
+
+            og_desc = soup.find('meta', property='og:description')
+            if og_desc:
+                description = og_desc.get('content', '').strip()
+
+            og_image = soup.find('meta', property='og:image')
+            if og_image:
+                image_url = og_image.get('content', '')
+                if image_url and not image_url.startswith('http'):
+                    image_url = f"{self.source_url}{image_url}"
+
+            if not title:
+                return None
+
+            # Try to extract date from JSON-LD or page content
+            start_at = None
+
+            # Look for JSON-LD structured data
+            json_ld_scripts = soup.find_all('script', type='application/ld+json')
+            for script in json_ld_scripts:
+                try:
+                    import json
+                    data = json.loads(script.string)
+                    if isinstance(data, dict):
+                        if data.get('@type') == 'Event':
+                            start_date = data.get('startDate')
+                            if start_date:
+                                start_at = self._parse_datetime(start_date)
+                            break
+                except:
+                    pass
+
+            return ParsedEvent(
+                source_name=self.source_name,
+                source_url=url,
+                title=title,
+                description=description,
+                start_at=start_at,
+                end_at=None,
+                location=None,
+                organizer_name=None,
+                category=None,
+                price=None,
+                image_url=image_url,
+                event_url=url,
+            )
+
+        except Exception as e:
+            print(f"Error parsing wize event page {url}: {e}")
+            return None

@@ -1,0 +1,206 @@
+"""Parser for bizafisha.ru events."""
+import re
+from datetime import datetime
+from typing import List, Optional
+from bs4 import BeautifulSoup
+import httpx
+from .base import BaseParser, ParsedEvent
+
+
+class BizafishaParser(BaseParser):
+    """Parser for bizafisha.ru business events."""
+
+    @property
+    def source_name(self) -> str:
+        return "Бизнес Афиша"
+
+    @property
+    def source_url(self) -> str:
+        return "https://bizafisha.ru"
+
+    def _parse_datetime(self, date_str: str) -> Optional[datetime]:
+        """Parse date string to datetime."""
+        if not date_str:
+            return None
+
+        # Remove extra spaces and normalize
+        date_str = re.sub(r'\s+', ' ', date_str.strip())
+
+        # Try different formats
+        formats = [
+            "%d.%m.%Y %H:%M",
+            "%d %B %Y, %H:%M",
+            "%d %b %Y, %H:%M",
+        ]
+
+        # Russian month names mapping
+        months_ru = {
+            'января': '01', 'февраля': '02', 'марта': '03', 'апреля': '04',
+            'мая': '05', 'июня': '06', 'июля': '07', 'августа': '08',
+            'сентября': '09', 'октября': '10', 'ноября': '11', 'декабря': '12',
+            'янв': '01', 'фев': '02', 'мар': '03', 'апр': '04',
+            'май': '05', 'июн': '06', 'июл': '07', 'авг': '08',
+            'сен': '09', 'окт': '10', 'ноя': '11', 'дек': '12',
+        }
+
+        # Replace Russian month names with numbers
+        for ru_month, num in months_ru.items():
+            if ru_month in date_str.lower():
+                date_str = re.sub(ru_month, num, date_str, flags=re.IGNORECASE)
+                break
+
+        for fmt in formats:
+            try:
+                return datetime.strptime(date_str, fmt)
+            except ValueError:
+                continue
+
+        return None
+
+    def _parse_price(self, price_str: str) -> Optional[int]:
+        """Parse price string to integer."""
+        if not price_str:
+            return None
+
+        price_str = price_str.lower().strip()
+
+        if 'бесплатн' in price_str:
+            return 0
+
+        # Extract number from string
+        numbers = re.findall(r'\d+', price_str)
+        if numbers:
+            return int(numbers[0])
+
+        return None
+
+    async def fetch_events(self) -> List[ParsedEvent]:
+        """Fetch events from bizafisha.ru."""
+        events = []
+
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            try:
+                # Fetch events list page
+                response = await client.get(f"{self.source_url}/events/")
+                response.raise_for_status()
+
+                soup = BeautifulSoup(response.text, 'html.parser')
+
+                # Find event cards/links
+                event_links = []
+
+                # Try to find event links (adjust selectors based on actual HTML)
+                for link in soup.find_all('a', href=True):
+                    href = link['href']
+                    if '/events/' in href and href != '/events/':
+                        full_url = href if href.startswith('http') else f"{self.source_url}{href}"
+                        if full_url not in event_links:
+                            event_links.append(full_url)
+
+                # Limit to prevent too many requests
+                event_links = event_links[:20]
+
+                # Fetch each event page
+                for event_url in event_links:
+                    try:
+                        event = await self._parse_event_page(client, event_url)
+                        if event:
+                            events.append(event)
+                    except Exception as e:
+                        print(f"Error parsing event {event_url}: {e}")
+                        continue
+
+            except Exception as e:
+                print(f"Error fetching from bizafisha.ru: {e}")
+                raise
+
+        return events
+
+    async def _parse_event_page(self, client: httpx.AsyncClient, url: str) -> Optional[ParsedEvent]:
+        """Parse individual event page."""
+        response = await client.get(url)
+        response.raise_for_status()
+
+        soup = BeautifulSoup(response.text, 'html.parser')
+
+        # Extract meta tags
+        title = None
+        description = None
+        image_url = None
+
+        # Try og:title
+        og_title = soup.find('meta', property='og:title')
+        if og_title:
+            title = og_title.get('content', '').split('—')[0].strip()
+
+        # Fallback to <title>
+        if not title:
+            title_tag = soup.find('title')
+            if title_tag:
+                title = title_tag.text.split('|')[0].strip()
+
+        # Try og:description
+        og_desc = soup.find('meta', property='og:description')
+        if og_desc:
+            description = og_desc.get('content', '').strip()
+
+        # Try og:image
+        og_image = soup.find('meta', property='og:image')
+        if og_image:
+            image_url = og_image.get('content', '')
+            if image_url and not image_url.startswith('http'):
+                image_url = f"{self.source_url}{image_url}"
+
+        # Try to find structured data in page
+        date_str = None
+        location = None
+        organizer = None
+        price_str = None
+        category = None
+
+        # Look for date in text (example: "08 Декабрь 2026, 12:00")
+        # This needs to be adjusted based on actual HTML structure
+        text_content = soup.get_text()
+
+        # Try to extract date with regex
+        date_patterns = [
+            r'(\d{2}\.\d{2}\.\d{4}\s+\d{2}:\d{2})',
+            r'(\d{2}\s+[а-яА-Я]+\s+\d{4},\s+\d{2}:\d{2})',
+        ]
+
+        for pattern in date_patterns:
+            match = re.search(pattern, text_content)
+            if match:
+                date_str = match.group(1)
+                break
+
+        start_at = self._parse_datetime(date_str) if date_str else None
+
+        # Extract category from meta keywords or page content
+        keywords = soup.find('meta', attrs={'name': 'keywords'})
+        if keywords:
+            content = keywords.get('content', '')
+            # Simple category extraction
+            if 'предпринимател' in content.lower():
+                category = 'business_meetings'
+
+        # Try to find price info
+        # This is a placeholder - needs actual HTML structure
+
+        if not title:
+            return None
+
+        return ParsedEvent(
+            source_name=self.source_name,
+            source_url=url,
+            title=title,
+            description=description,
+            start_at=start_at,
+            end_at=None,
+            location=location,
+            organizer_name=organizer,
+            category=category,
+            price=None,
+            image_url=image_url,
+            event_url=url,
+        )
