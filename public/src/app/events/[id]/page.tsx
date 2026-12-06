@@ -6,6 +6,7 @@ import { ApiNotFoundError, ApiUnavailableError } from '../../../api/http';
 import { eventId } from '../../../domain/catalog';
 import { eventJsonLd, eventMetadata, pageMetadata } from '../../../domain/seo';
 import { externalUrl } from '../../../domain/safety';
+import { landingByCategory } from '../../../domain/landing';
 import { EventDate, Status, DateNote, ApiError } from '../../../components/Events';
 import { Poster } from '../../../components/Poster';
 import { Button, CategoryBadge } from '../../../components/ui';
@@ -45,12 +46,15 @@ export default async function EventPage({ params }: Props) {
   const source = externalUrl(event.source);
   const json = eventJsonLd(event);
   const active = event.event_status === 'scheduled';
+  // Link to the thematic section only while its category is active, so the link never leads to a 404.
+  const section = event.category?.is_active ? landingByCategory(event.category.slug) : undefined;
   return <main id="main" className="shell main detail">
     <a className="back-link" href="/events">← В каталог мероприятий</a>
     <CategoryBadge>{event.category?.name || 'Деловое мероприятие'}</CategoryBadge><h1 className="detail-title">{event.title}</h1>
     <Status event={event} />
     <div className="detail-grid"><div><Poster url={event.image_url} title={event.title} />
       <section className="description"><h2>О мероприятии</h2><p>{event.description || 'Подробности уточняйте у организатора.'}</p></section>
+      {section && <p><a href={`/events/${section.path}`}>Все мероприятия раздела «{section.short}» →</a></p>}
       {source && <a href={source} target="_blank" rel="noopener noreferrer nofollow">Информация из первоисточника ↗</a>}
     </div><aside className="event-summary" aria-label="Информация о мероприятии">
       <dl><dt>Дата и время</dt><dd><EventDate value={event.datetime} endAt={event.end_at} /></dd><dt>Место</dt><dd>{event.location}</dd>

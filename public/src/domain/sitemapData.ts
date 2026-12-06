@@ -1,4 +1,5 @@
-import { getPublishedArticles, getPublishedEvents } from '../api/server.ts';
+import { getCategories, getPublishedArticles, getPublishedEvents } from '../api/server.ts';
+import { availableLandings, landingIndexable } from './landing.ts';
 import { blogDate } from './blog.ts';
 import {
   ARTICLES_PER_FILE, ARTICLE_PAGE, EVENTS_PER_FILE, EVENT_PAGE, fileCount, fileName, renderIndex, renderUrlset,
@@ -48,8 +49,18 @@ async function collect<T>(fetchPage: (page: number) => Promise<Paged<T>>, pageSi
   return items;
 }
 
+/** Thematic landings: only active categories whose page is ready to be indexed. No invented lastmod. API errors propagate (503), never a partial list. */
+async function landingEntries(origin: string): Promise<Entry[]> {
+  const entries: Entry[] = [];
+  for (const landing of availableLandings(await getCategories())) {
+    const total = checked(await getPublishedEvents(1, 1, { category: landing.categorySlug }), 1, 1).total_items;
+    if (landingIndexable(total)) entries.push({ loc: `${origin}/events/${landing.path}` });
+  }
+  return entries;
+}
+
 export async function buildFile(origin: string, name: SitemapName): Promise<string | null> {
-  if (name.kind === 'static') return renderUrlset([{ loc: `${origin}/` }, { loc: `${origin}/events` }, { loc: `${origin}/blog` }]);
+  if (name.kind === 'static') return renderUrlset([{ loc: `${origin}/` }, { loc: `${origin}/events` }, { loc: `${origin}/blog` }, ...await landingEntries(origin)]);
   const deadline = Date.now() + number(process.env.SITEMAP_BUDGET_MS, 8000);
   if (name.kind === 'events') {
     const events = await collect(page => getPublishedEvents(page, EVENT_PAGE), EVENT_PAGE, EVENTS_PER_FILE, name.n, deadline);
