@@ -52,13 +52,13 @@ const backend = createServer((request, response) => {
   if (url.pathname === '/events/') {
     const page = Number(url.searchParams.get('page') || 1);
     const limit = Number(url.searchParams.get('limit') || 10);
-    const items = url.searchParams.get('category') === 'empty' ? [] : visible;
+    const items = ['empty', 'networking'].includes(url.searchParams.get('category')) ? [] : visible;
     response.end(JSON.stringify({ items: items.slice((page - 1) * limit, page * limit), page, limit, total_items: items.length, total_pages: Math.ceil(items.length / limit) }));
   } else if (url.pathname.startsWith('/events/')) {
     const event = visible.find(item => item.id === Number(url.pathname.split('/')[2]));
     if (!event) response.writeHead(404);
     response.end(JSON.stringify(event || { detail: 'Event not found' }));
-  } else if (url.pathname === '/categories/') response.end(JSON.stringify([fixture.category, underscoreCategory]));
+  } else if (url.pathname === '/categories/') response.end(JSON.stringify([fixture.category, underscoreCategory, { id: 10, name: 'Конференции', slug: 'conferences', is_active: true }, { id: 11, name: 'Нетворкинг', slug: 'networking', is_active: true }, { id: 12, name: 'Бизнес-встречи', slug: 'business-meetings', is_active: true }, { id: 13, name: 'Бизнес-завтраки', slug: 'business-breakfasts', is_active: false }, { id: 14, name: 'Практикумы', slug: 'workshops', is_active: true }]));
   else if (url.pathname === '/health') response.end(JSON.stringify({ status: 'healthy' }));
   else { response.writeHead(404); response.end('{}'); }
 });
@@ -161,7 +161,8 @@ try {
   const tracked = await html(base, '/events?utm_source=x&page=2');
   assert.match(tracked, new RegExp(`rel="canonical" href="${base}/events\\?page=2"`));
   assert.match(await html(base, '/events?page=1'), new RegExp(`rel="canonical" href="${base}/events"`));
-  for (const bad of ['/events?page=abc', '/events?page=0', '/events?foo=1', '/events?date=yesterday']) {
+  assert.match(await html(base, '/events?foo=1'), new RegExp(`rel="canonical" href="${base}/events"`));
+  for (const bad of ['/events?page=abc', '/events?page=0', '/events?date=yesterday']) {
     assert.doesNotMatch(await html(base, bad, 404), /rel="canonical"/, bad);
   }
   // Plain pagination is indexable with a self canonical; pages beyond the last one are a real 404.
@@ -246,6 +247,42 @@ try {
     }
   }
   events = originalEvents;
+  // Thematic landings: conferences/business-meetings are active and populated, networking is active but empty, business-breakfasts is inactive, forums is missing, workshops has no landing.
+  const conf = await html(base, '/events/conferences');
+  assert.equal((conf.match(/<h1[ >]/g) || []).length, 1);
+  assert.match(conf, /<h1[^>]*>Бизнес-конференции Новосибирска<\/h1>/);
+  assert.match(conf, /<title>Бизнес-конференции Новосибирска — актуальная афиша<\/title>/);
+  assert.match(conf, /name="robots" content="index, follow"/);
+  assert.match(conf, new RegExp(`rel="canonical" href="${base}/events/conferences"`));
+  assert.match(conf, /Встреча предпринимателей/);
+  assert.doesNotMatch(conf, /Скрытый черновик|Скрытый архив/);
+  assert.match(conf, /href="\/events\/business-meetings"/);
+  assert.doesNotMatch(conf, /href="\/events\/(forums|business-breakfasts|workshops)"/);
+  const crumbLd = JSON.parse(conf.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1]);
+  assert.deepEqual(crumbLd.itemListElement.map(item => item.item), [`${base}/`, `${base}/events`, `${base}/events/conferences`]);
+  assert.ok(requests.some(url => url.pathname === '/events/' && url.searchParams.get('category') === 'conferences' && url.searchParams.has('date_from')));
+  assert.match(await html(base, '/events/conferences?utm_source=x&ref=y'), new RegExp(`rel="canonical" href="${base}/events/conferences"`));
+  assert.match(await html(base, '/events/conferences?page=2'), new RegExp(`rel="canonical" href="${base}/events/conferences\\?page=2"`));
+  for (const bad of ['/events/conferences?page=abc', '/events/conferences?page=0', '/events/conferences?page=99999']) assert.doesNotMatch(await html(base, bad, 404), /rel="canonical"/, bad);
+  const empty = await html(base, '/events/networking');
+  assert.match(empty, /Ближайших мероприятий пока нет/);
+  assert.match(empty, /name="robots" content="noindex, follow"/);
+  for (const missing of ['/events/forums', '/events/business-breakfasts', '/events/workshops', '/events/Forums', '/events/forums/x']) await html(base, missing, 404);
+  const landingHome = await html(base, '/');
+  assert.equal((landingHome.match(/<h1[ >]/g) || []).length, 1);
+  assert.match(landingHome, /<h1[^>]*>Бизнес-мероприятия Новосибирска<\/h1>/);
+  assert.match(landingHome, /Хорошие встречи двигают бизнес\./);
+  assert.match(landingHome, /<title>Бизнес-мероприятия Новосибирска — Бизнес Афиша<\/title>/);
+  assert.match(landingHome, /href="\/events\/conferences"/);
+  assert.doesNotMatch(landingHome, /href="\/events\/(forums|business-breakfasts|workshops)"/);
+  const catalogHtml = await html(base, '/events');
+  assert.match(catalogHtml, /<h1[^>]*>Календарь деловых мероприятий Новосибирска<\/h1>/);
+  assert.match(catalogHtml, /<title>Деловые мероприятия Новосибирска — расписание и афиша<\/title>/);
+  assert.match(catalogHtml, /href="\/events\/conferences"/);
+  const landingMap = await sitemapAll(base);
+  assert.match(landingMap, new RegExp(`<loc>${base}/events/conferences</loc>`));
+  assert.match(landingMap, new RegExp(`<loc>${base}/events/business-meetings</loc>`));
+  assert.doesNotMatch(landingMap, /\/events\/(networking|forums|business-breakfasts|workshops)</);
   // Blog: SSR list, pagination, categories, ad slot, article page, 404, XSS, JSON-LD, sitemap.
   const blog = await html(base, '/blog');
   assert.match(blog, /<h1[^>]*>Блог для предпринимателей<\/h1>/);
@@ -262,7 +299,7 @@ try {
   assert.match(await html(base, '/blog?page=abc'), /Страница 1 из 2/);
   const filtered = await html(base, '/blog?category=news');
   assert.match(filtered, /name="robots" content="noindex, follow"/);
-  assert.match(filtered, new RegExp(`rel="canonical" href="${base}/blog"`));
+  assert.match(filtered, new RegExp(`rel="canonical" href="${base}/blog\\?category=news"`));
   assert.ok(requests.some(url => url.pathname === '/articles/' && url.searchParams.get('category') === 'news'));
   const one = await html(base, '/blog/stat-1');
   assert.equal((one.match(/<h1[ >]/g) || []).length, 1);
@@ -321,6 +358,7 @@ try {
   unavailable = true;
   assert.match(await html(base, '/'), /Сервис временно недоступен/);
   await html(base, '/events', 500);
+  await html(base, '/events/conferences', 500);
   await html(base, '/events/1', 500);
   await html(base, '/blog', 500);
   await html(base, '/blog/stat-1', 500);

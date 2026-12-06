@@ -2,8 +2,8 @@ export type Attendance = 'offline' | 'online' | 'mixed' | null;
 
 const ONLINE = /онлайн|online|zoom|вебинар|webinar|трансляц|видеоконференц|teams|google meet/i;
 const MIXED = /гибрид|hybrid|очно\s*(?:и|\/|-)\s*онлайн|онлайн\s*(?:и|\/|-)\s*очно|офлайн\s*(?:и|\/|\+)\s*онлайн|онлайн\s*(?:и|\/|\+)\s*офлайн/i;
-// A physical venue needs a street/venue marker or a house number; a bare city name is not enough to claim attendance.
-const PHYSICAL = /(?:^|[\s,.])(?:ул|улица|пр|просп|проспект|пер|переулок|наб|набережная|бул|бульвар|ш|шоссе|пл|площадь|мкр|д|дом|корп|стр)(?:[\s.,]|$)|\d/i;
+// A physical venue needs an explicit street/venue/house marker; digits alone (a date, a room code, a phone) and a bare city name are not enough.
+const PHYSICAL = /(?:^|[\s,.])(?:ул|улица|пр|просп|проспект|пер|переулок|наб|набережная|бул|бульвар|ш|шоссе|пл|площадь|мкр|д|дом|корп|стр)(?:[\s.,]|$)/i;
 const PLACEHOLDER = /^\s*(?:уточняется|уточняйте|не указано|—|-)\s*$/i;
 
 /**

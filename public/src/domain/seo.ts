@@ -18,6 +18,14 @@ export function pageMetadata(title: string, description: string, path: string, i
   };
 }
 
+/** 404 page: own title/description, always noindex, never a canonical (the site-wide layout sets none). */
+export function notFoundMetadata(): Metadata {
+  const title = 'Страница не найдена — Бизнес Афиша';
+  const description = 'Такой страницы нет. Перейдите на главную или в каталог мероприятий.';
+  return { title, description, robots: { index: false, follow: false }, alternates: undefined,
+    openGraph: { title, description, type: 'website', locale: 'ru_RU' }, twitter: { card: 'summary', title, description } };
+}
+
 /** JSON-LD is serialized from external data: "<" is escaped so no value can close the script tag. */
 export function safeJson(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c')
@@ -61,7 +69,6 @@ export function eventJsonLd(event: Event): string | null {
     location: mode === 'online' ? online : mode === 'mixed' ? [place, online] : place,
     organizer: event.organizer?.name ? { '@type': 'Organization', name: event.organizer.name } : undefined,
     offers: offer || undefined,
-    sameAs: externalUrl(event.event_url) || undefined,
   });
 }
 

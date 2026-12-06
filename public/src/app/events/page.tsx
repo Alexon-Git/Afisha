@@ -5,14 +5,16 @@ import { pageMetadata } from '../../domain/seo';
 import { EventGrid, ApiError, DateNote } from '../../components/Events';
 import { Filters } from '../../components/Filters';
 import { DateScroller } from '../../components/DateScroller';
+import { availableLandings } from '../../domain/landing';
+import { LandingLinks } from '../../components/LandingPage';
 
 export const dynamic = 'force-dynamic';
 export async function generateMetadata({ searchParams }: { searchParams: Promise<Search> }) {
   const seo = catalogSeo(await searchParams);
   // Invalid parameters render a real 404, so no metadata (and no canonical) is produced for them.
   if (!seo.valid) notFound();
-  return pageMetadata(seo.index && seo.page > 1 ? `Каталог деловых мероприятий, страница ${seo.page} — Бизнес Афиша` : 'Каталог деловых мероприятий — Бизнес Афиша',
-    'Встречи, конференции и деловые события Новосибирска. Выберите даты и категорию.', seo.path, seo.index, true);
+  return pageMetadata(seo.index && seo.page > 1 ? `Деловые мероприятия Новосибирска — страница ${seo.page}` : 'Деловые мероприятия Новосибирска — расписание и афиша',
+    'Ближайшие деловые мероприятия для предпринимателей Новосибирска. Выбирайте события по дате, формату, тематике и стоимости участия.', seo.path, seo.index, true);
 }
 
 export default async function Catalog({ searchParams }: { searchParams: Promise<Search> }) {
@@ -23,7 +25,7 @@ export default async function Catalog({ searchParams }: { searchParams: Promise<
     // A page beyond the last one does not exist: real 404 instead of an indexable empty 200.
     if (page > Math.max(1, result.total_pages)) notFound();
     return <main id="main" className="shell main">
-      <div className="page-heading"><p className="eyebrow">Новосибирск · деловые события</p><h1>Каталог мероприятий</h1></div>
+      <div className="page-heading"><p className="eyebrow">Новосибирск · деловые события</p><h1>Календарь деловых мероприятий Новосибирска</h1></div>
       <nav className="quick-filters" aria-label="Быстрый выбор даты">{[['today', 'Сегодня'], ['tomorrow', 'Завтра'], ['weekend', 'Выходные']].map(([value, label]) => <a key={value} className={filters.date === value ? 'selected' : ''} href={catalogLink({ category: filters.category, date: value })}>{label}</a>)}</nav>
       <section className="calendar-panel" aria-label="Календарь"><DateScroller filters={filters} /></section>
       <Filters filters={filters} categories={categories} />
@@ -35,6 +37,7 @@ export default async function Catalog({ searchParams }: { searchParams: Promise<
         <span>Страница {page} из {result.total_pages}</span>
         {page < result.total_pages && <a href={catalogLink(filters, page + 1)} rel="next">Далее →</a>}
       </nav>}
+      <LandingLinks landings={availableLandings(categories)} />
     </main>;
   } catch (error) {
     // Main content unavailable: a real 5xx (temporary for crawlers) instead of an indexable 200 with an error block.

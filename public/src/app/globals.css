@@ -16,7 +16,7 @@
 
   /* Текст */
   --color-text: #1D1B2A;
-  --color-text-muted: #747287;
+  --color-text-muted: #686680; /* WCAG AA 4.5:1 on all tinted surfaces incl. #ECEBFF (was 3.98:1) */
   --color-text-subtle: #9290A4;
 
   /* Границы и фокус */
@@ -299,3 +299,7 @@ dd { margin: var(--space-1) 0 0; font-size: 18px; overflow-wrap: anywhere; }
   .event-summary { padding: var(--space-5); }
   .pagination a { flex: 1 1 40%; justify-content: center; }
 }
+
+/* Home: SEO H1 plus the brand slogan kept as a prominent line */
+.hero h1 { font-size: clamp(32px, 5vw, 56px); }
+.hero .slogan { margin: 0 0 var(--space-4); font-size: clamp(22px, 3.4vw, 34px); font-weight: 700; line-height: 1.25; color: var(--color-primary); }

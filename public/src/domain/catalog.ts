@@ -48,12 +48,12 @@ export function eventId(value: string): number | null {
   return /^[1-9]\d{0,9}$/.test(value) && Number(value) <= 2147483647 ? Number(value) : null;
 }
 
-const TRACKING = /^(?:utm_[a-z0-9_]+|gclid|fbclid|yclid|ysclid|_openstat)$/i;
+const KNOWN = new Set(['date', 'date_from', 'date_to', 'category', 'sort', 'page']);
 const FILTER_ORDER = ['date', 'date_from', 'date_to', 'category', 'sort'] as const;
 
-/** Drops campaign parameters and empty values: they never change the page content. */
+/** Keeps only parameters that change the content. Analytics (utm_*, gclid, yclid, ref, _ga, ...), unknown parameters and empty values are dropped: they never 404 and never reach the canonical. Invalid values of known filters are still rejected by catalogQuery. */
 export function cleanSearch(search: Search): Search {
-  return Object.fromEntries(Object.entries(search).filter(([key, value]) => !TRACKING.test(key) && value !== '' && value !== undefined));
+  return Object.fromEntries(Object.entries(search).filter(([key, value]) => KNOWN.has(key) && value !== '' && value !== undefined));
 }
 
 /**
