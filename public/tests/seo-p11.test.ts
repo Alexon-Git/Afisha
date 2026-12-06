@@ -211,3 +211,16 @@ test('A4: 404 metadata is noindex, has no canonical and its own title/descriptio
   assert.ok(meta.description && !/Находите встречи/.test(meta.description));
   assert.equal((meta.openGraph as { url?: string }).url, undefined);
 });
+
+test('A1: attendance mode is not inferred from digits alone; registration link is not sameAs', () => {
+  assert.equal(attendanceMode('Зал 5'), null);
+  assert.equal(attendanceMode('Новосибирск, 2026'), null);
+  assert.equal(attendanceMode('Новосибирск, ул. Ленина, 5'), 'offline');
+  assert.equal(attendanceMode('Красный проспект 25'), 'offline');
+  assert.equal(attendanceMode('Онлайн, Zoom'), 'online');
+  Object.assign(process.env, { SITE_URL: 'https://afisha.example.test' });
+  const json = eventJsonLd({ id: 1, title: 'T', description: 'D', datetime: '2026-12-15T10:00:00+07:00', location: 'Новосибирск, ул. Ленина, 5', image_url: null,
+    publication_status: 'published', event_status: 'scheduled', event_url: 'https://reg.example.com/e/1', price: 0 } as unknown as Event);
+  assert.ok(json);
+  assert.equal('sameAs' in JSON.parse(json!), false);
+});

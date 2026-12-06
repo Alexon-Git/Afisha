@@ -69,7 +69,6 @@ export function eventJsonLd(event: Event): string | null {
     location: mode === 'online' ? online : mode === 'mixed' ? [place, online] : place,
     organizer: event.organizer?.name ? { '@type': 'Organization', name: event.organizer.name } : undefined,
     offers: offer || undefined,
-    sameAs: externalUrl(event.event_url) || undefined,
   });
 }
 
