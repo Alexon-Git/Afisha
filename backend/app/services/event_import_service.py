@@ -10,6 +10,7 @@ from ..parsers.bizafisha import BizafishaParser
 from ..parsers.wize import WizeParser
 from ..parsers.charisma import CharismaParser
 from ..parsers.infopro54 import Infopro54Parser
+from ..parsers.p1_aggregators import ExpoAfishaParser, DeloMbaParser
 
 
 class EventImportService:
@@ -22,6 +23,8 @@ class EventImportService:
             WizeParser(),
             CharismaParser(),
             Infopro54Parser(),
+            ExpoAfishaParser(),
+            DeloMbaParser(),
         ]
 
     async def get_sources(self) -> List[Dict[str, str]]:

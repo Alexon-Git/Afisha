@@ -309,6 +309,27 @@ export default function SimpleImportDashboard() {
 
                   {/* Action Button */}
                   <div>
+                    <a
+                      href={event.event_url?.startsWith('https://') ? event.event_url : event.source_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block w-full px-4 py-2 mb-2 text-center bg-blue-50 text-blue-700 rounded-lg font-medium hover:bg-blue-100"
+                    >
+                      {event.event_url && event.event_url !== event.source_url
+                        ? 'Проверить первоисточник'
+                        : 'Открыть карточку источника'}
+                    </a>
+                    {event.event_url && event.event_url !== event.source_url && (
+                      <a href={event.source_url} target="_blank" rel="noopener noreferrer"
+                        className="block text-xs text-blue-700 underline mb-2">
+                        Карточка источника
+                      </a>
+                    )}
+                    {!event.start_at && (
+                      <p className="text-xs text-amber-700 mb-2">
+                        Для черновика уточните время у организатора и добавьте событие вручную.
+                      </p>
+                    )}
                     <button
                       onClick={() => removeEvent(index)}
                       disabled={loading}
