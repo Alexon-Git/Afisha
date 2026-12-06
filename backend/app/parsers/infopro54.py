@@ -44,7 +44,7 @@ class Infopro54Parser(BaseParser):
             parsed = urlparse(url)
             if parsed.scheme != "https" or parsed.hostname != "infopro54.ru" or not parsed.path.startswith("/events/"):
                 continue
-            title = " ".join(link.get_text(" ", strip=True).split()).strip('"«» ')
+            title = " ".join(link.get_text(" ", strip=True).split())
             date_text = cells[0].get_text(" ", strip=True)
             date = DATE.search(date_text.lower())
             if not title or not date or date.group(2) not in MONTHS or url in seen:

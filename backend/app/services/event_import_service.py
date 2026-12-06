@@ -133,15 +133,6 @@ class EventImportService:
                 source_url = event_data.get('event_url') or event_data.get('source_url')
                 if source_url and (source_url in submitted_urls or self.db.scalar(select(Event.id).where(Event.source == source_url).limit(1))):
                     continue
-                # Find or create organizer if specified
-                organizer_id = None
-                if event_data.get('organizer_name'):
-                    organizer = self._find_or_create_organizer(
-                        event_data['organizer_name']
-                    )
-                    if organizer:
-                        organizer_id = organizer.id
-
                 # Parse datetime from ISO string
                 start_at = None
                 if event_data.get('start_at'):
@@ -163,6 +154,11 @@ class EventImportService:
                     if any(self._normalize_title(existing.title) == title_key[0]
                            for existing in nearby):
                         continue
+
+                organizer_id = None
+                if event_data.get('organizer_name'):
+                    organizer = self._find_or_create_organizer(event_data['organizer_name'])
+                    organizer_id = organizer.id
 
                 end_at = None
                 if event_data.get('end_at'):

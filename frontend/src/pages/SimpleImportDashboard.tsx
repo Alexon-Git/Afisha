@@ -114,14 +114,19 @@ export default function SimpleImportDashboard() {
       }
 
       const data = await response.json();
+      const createdUrls = new Set<string>(data.created_source_urls || []);
+      setEvents(current => current.filter(event => !createdUrls.has(event.event_url || event.source_url)));
       setSuccess(`Создано ${data.created_count} мероприятий как черновики`);
-
-      setEvents([]);
+      if (data.skipped_count) {
+        setError(`Не добавлено ${data.skipped_count} мероприятий. Для создания черновика нужна точная дата и время; также могли быть пропущены дубли.`);
+      }
 
       // Redirect to events list after a delay
-      setTimeout(() => {
-        navigate('/events');
-      }, 2000);
+      if (!data.skipped_count) {
+        setTimeout(() => {
+          navigate('/events');
+        }, 2000);
+      }
     } catch (err: any) {
       setError(err.message);
     } finally {
