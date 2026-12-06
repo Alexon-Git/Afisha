@@ -1,4 +1,12 @@
 from datetime import timedelta
+import asyncio
+
+from sqlalchemy import create_engine, select
+from sqlalchemy.orm import Session
+
+from app.database import Base
+from app.models import Event
+from app.services.event_import_service import EventImportService
 
 from app.parsers.infopro54 import Infopro54Parser
 from app.parsers.origin_discovery import discover_primary_links
@@ -26,3 +34,20 @@ def test_discovery_only_explicit_primary_links():
     <a href="http://example.org/">Сайт мероприятия</a>
     <a href="https://mbnso.ru/forum/">Зарегистрироваться</a>'''
     assert discover_primary_links(html, "delo.mba") == ["https://mbnso.ru/forum/"]
+
+
+def test_infopro_event_creates_one_moderated_draft():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    item = Infopro54Parser.parse_calendar('''<tr><td>16 декабря 2026<br>10:00</td>
+        <td><a href="https://infopro54.ru/events/course/">Курс</a></td></tr>''')[0].to_dict()
+    with Session(engine) as db:
+        service = EventImportService(db)
+        created = asyncio.run(service.create_events_from_import([item, item], user_id=1))
+        assert len(created) == 1
+        event = db.scalar(select(Event))
+        assert event.datetime.hour == 3  # 10:00 Novosibirsk is 03:00 UTC.
+        assert event.publication_status.value == "draft"
+        assert event.description is None
+        assert event.location == "Уточняется"
+        assert asyncio.run(service.create_events_from_import([item], user_id=1)) == []

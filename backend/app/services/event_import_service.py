@@ -89,13 +89,13 @@ class EventImportService:
 
             # Check if any have similar date (within 24 hours)
             for event in similar_events:
-                if event.start_at:
+                if event.datetime:
                     # Convert both to timezone-aware UTC for comparison
                     parsed_start = parsed_event.start_at
                     if parsed_start.tzinfo is None:
                         parsed_start = parsed_start.replace(tzinfo=timezone.utc)
 
-                    event_start = event.start_at
+                    event_start = event.datetime
                     if event_start.tzinfo is None:
                         event_start = event_start.replace(tzinfo=timezone.utc)
 
@@ -153,10 +153,12 @@ class EventImportService:
                              start_at.astimezone(timezone.utc).date() if start_at else None)
                 if title_key in submitted_titles:
                     continue
+                if not start_at:
+                    continue  # Event.datetime is mandatory; editor must supply exact time.
                 if start_at:
                     nearby = self.db.scalars(select(Event).where(
-                        Event.start_at >= start_at - timedelta(hours=24),
-                        Event.start_at <= start_at + timedelta(hours=24),
+                        Event.datetime >= start_at - timedelta(hours=24),
+                        Event.datetime <= start_at + timedelta(hours=24),
                     )).all()
                     if any(self._normalize_title(existing.title) == title_key[0]
                            for existing in nearby):
@@ -171,18 +173,17 @@ class EventImportService:
                 # Create event
                 event = Event(
                     title=event_data['title'],
-                    short_description=event_data.get('description', '')[:500] if event_data.get('description') else None,
                     description=event_data.get('description'),
-                    start_at=start_at,
+                    datetime=start_at,
                     end_at=end_at,
-                    location=event_data.get('location'),
+                    location=event_data.get('location') or 'Уточняется',
                     organizer_id=organizer_id,
                     price=event_data.get('price'),
                     source=source_url,
                     event_url=event_data.get('event_url'),
                     publication_status='draft',  # Always draft for review
                     event_status='scheduled',
-                    created_by=user_id,
+                    creator_id=user_id,
                 )
 
                 self.db.add(event)
