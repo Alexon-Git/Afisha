@@ -1,6 +1,6 @@
 """Service for importing events from external sources."""
 from typing import List, Dict, Any
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from sqlalchemy.orm import Session
 from sqlalchemy import select, func
 
@@ -9,6 +9,7 @@ from ..parsers.base import ParsedEvent
 from ..parsers.bizafisha import BizafishaParser
 from ..parsers.wize import WizeParser
 from ..parsers.charisma import CharismaParser
+from ..parsers.infopro54 import Infopro54Parser
 
 
 class EventImportService:
@@ -20,6 +21,7 @@ class EventImportService:
             BizafishaParser(),
             WizeParser(),
             CharismaParser(),
+            Infopro54Parser(),
         ]
 
     async def get_sources(self) -> List[Dict[str, str]]:
@@ -47,9 +49,18 @@ class EventImportService:
 
         # Filter out duplicates with existing events
         new_events = []
+        seen_urls = set()
+        seen_titles = set()
         for parsed_event in all_parsed_events:
+            url = parsed_event.event_url or parsed_event.source_url
+            key = (self._normalize_title(parsed_event.title),
+                   parsed_event.start_at.date() if parsed_event.start_at else None)
+            if url in seen_urls or key in seen_titles:
+                continue
             if not await self._is_duplicate(parsed_event):
                 new_events.append(parsed_event.to_dict())
+                seen_urls.add(url)
+                seen_titles.add(key)
 
         return new_events
 
@@ -113,9 +124,15 @@ class EventImportService:
     ) -> List[Event]:
         """Create events from imported data."""
         created_events = []
+        submitted_urls = set()
+        submitted_titles = set()
 
         for event_data in event_data_list:
             try:
+                # The browser can submit stale or repeated cards; check again at creation.
+                source_url = event_data.get('event_url') or event_data.get('source_url')
+                if source_url and (source_url in submitted_urls or self.db.scalar(select(Event.id).where(Event.source == source_url).limit(1))):
+                    continue
                 # Find or create organizer if specified
                 organizer_id = None
                 if event_data.get('organizer_name'):
@@ -132,6 +149,18 @@ class EventImportService:
                     # Ensure timezone aware
                     if start_at.tzinfo is None:
                         start_at = start_at.replace(tzinfo=timezone.utc)
+                title_key = (self._normalize_title(event_data['title']),
+                             start_at.astimezone(timezone.utc).date() if start_at else None)
+                if title_key in submitted_titles:
+                    continue
+                if start_at:
+                    nearby = self.db.scalars(select(Event).where(
+                        Event.start_at >= start_at - timedelta(hours=24),
+                        Event.start_at <= start_at + timedelta(hours=24),
+                    )).all()
+                    if any(self._normalize_title(existing.title) == title_key[0]
+                           for existing in nearby):
+                        continue
 
                 end_at = None
                 if event_data.get('end_at'):
@@ -149,7 +178,7 @@ class EventImportService:
                     location=event_data.get('location'),
                     organizer_id=organizer_id,
                     price=event_data.get('price'),
-                    source=event_data.get('source_url') or event_data.get('event_url'),
+                    source=source_url,
                     event_url=event_data.get('event_url'),
                     publication_status='draft',  # Always draft for review
                     event_status='scheduled',
@@ -158,6 +187,9 @@ class EventImportService:
 
                 self.db.add(event)
                 created_events.append(event)
+                submitted_titles.add(title_key)
+                if source_url:
+                    submitted_urls.add(source_url)
 
             except Exception as e:
                 print(f"Error creating event: {e}")
