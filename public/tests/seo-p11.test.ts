@@ -200,3 +200,14 @@ test('A2: analytics and unknown params neither 404 nor reach the canonical; bad 
   assert.equal(catalogSeo({ category: ['a', 'b'] }).valid, false);
   assert.equal(catalogSeo({ page: '0' }).valid, false);
 });
+
+test('A4: 404 metadata is noindex, has no canonical and its own title/description', async () => {
+  const { notFoundMetadata } = await import('../src/domain/seo.ts');
+  Object.assign(process.env, { SITE_URL: 'https://afisha.example.test', SITE_INDEXING: 'production' });
+  const meta = notFoundMetadata();
+  assert.deepEqual(meta.robots, { index: false, follow: false });
+  assert.equal(meta.alternates, undefined);
+  assert.match(String(meta.title), /не найдена/i);
+  assert.ok(meta.description && !/Находите встречи/.test(meta.description));
+  assert.equal((meta.openGraph as { url?: string }).url, undefined);
+});
