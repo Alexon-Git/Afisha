@@ -179,11 +179,24 @@ test('catalog canonical and indexing rules', () => {
     [{ category: 'meetings' }, true, false, '/events?category=meetings'], [{ category: 'meetings', page: '2' }, true, false, '/events?category=meetings&page=2'],
     [{ sort: 'desc' }, true, false, '/events?sort=desc'], [{ date: 'today' }, true, false, '/events?date=today'],
     [{ date_to: '2026-12-16', date_from: '2026-12-15', category: 'meetings', sort: 'desc' }, true, false, '/events?date_from=2026-12-15&date_to=2026-12-16&category=meetings&sort=desc'],
-    [{ page: 'abc' }, false, false, '/events'], [{ page: '0' }, false, false, '/events'], [{ foo: '1' }, false, false, '/events'], [{ date: 'yesterday' }, false, false, '/events'],
+    [{ page: 'abc' }, false, false, '/events'], [{ page: '0' }, false, false, '/events'], [{ foo: '1' }, true, true, '/events'], [{ date: 'yesterday' }, false, false, '/events'],
   ];
   for (const [search, valid, index, path] of rows) {
     const seo = catalogSeo(search);
     assert.equal(seo.valid, valid, JSON.stringify(search));
     if (valid) { assert.equal(seo.index, index, JSON.stringify(search)); assert.equal(seo.path, path, JSON.stringify(search)); }
   }
+});
+
+test('A2: analytics and unknown params neither 404 nor reach the canonical; bad known filters still 404', () => {
+  for (const q of [{ utm_source: 'a', utm_medium: 'b', utm_campaign: 'c' }, { yclid: '1', gclid: '2', ref: 'x', _ga: '2.1' }, { anything: 'goes' }, { foo: ['a', 'b'] }]) {
+    const seo = catalogSeo(q);
+    assert.equal(seo.valid, true, JSON.stringify(q));
+    assert.equal(seo.index, true);
+    assert.equal(seo.path, '/events');
+  }
+  assert.equal(catalogSeo({ ref: 'x', page: '2' }).path, '/events?page=2');
+  assert.equal(catalogSeo({ ref: 'x', category: 'a$b' }).valid, false);
+  assert.equal(catalogSeo({ category: ['a', 'b'] }).valid, false);
+  assert.equal(catalogSeo({ page: '0' }).valid, false);
 });
