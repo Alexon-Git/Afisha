@@ -7,6 +7,7 @@ from typing import List, Optional
 from bs4 import BeautifulSoup
 import httpx
 from app.parsers.safe_http import guarded_client
+from app.parsers.event_facts import event_location
 from .base import BaseParser, ParsedEvent
 from .source_dates import visible_date
 from ..services.event_classifier import classify
@@ -171,7 +172,7 @@ class WizeParser(BaseParser):
                 description=description,
                 start_at=start_at,
                 end_at=None,
-                location=None,
+                location=event_location(facts),
                 organizer_name=None,
                 category=classify(title).slug,
                 price=visible_ruble_price(soup),

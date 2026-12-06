@@ -15,8 +15,13 @@ NUMERIC = re.compile(r'(?<!\d)(\d{1,2})\.(\d{1,2})\.(20\d{2})(?!\d)')
 CLOCK = re.compile(r'^\s*(?:,|в)?\s*(\d{1,2}):(\d{2})(?!\d)')
 
 
+PRICE_LABEL = re.compile(r"цен[аыу]|стоимост|скидк|действует|акци[яи]|билет", re.I)
+
+
 def visible_date(text: str) -> tuple[str, str | None] | None:
     """Return a calendar date and a clock only when adjacent in one date label."""
+    if PRICE_LABEL.search(text):
+        return None  # "Цена действует до 25.11" is a price deadline, not the event date
     match = DATE.search(text) or NUMERIC.search(text)
     if not match:
         return None

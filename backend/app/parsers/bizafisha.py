@@ -6,6 +6,7 @@ from typing import List, Optional
 from bs4 import BeautifulSoup
 import httpx
 from app.parsers.safe_http import guarded_client
+from app.parsers.event_facts import event_location
 from .base import BaseParser, ParsedEvent
 from .source_dates import visible_date
 from ..services.event_classifier import classify
@@ -161,7 +162,7 @@ class BizafishaParser(BaseParser):
 
         # Try to find structured data in page
         date_str = None
-        location = None
+        location = event_location(facts)
         organizer = None
         price_str = None
         category = None

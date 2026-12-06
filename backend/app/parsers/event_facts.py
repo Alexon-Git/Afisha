@@ -43,3 +43,27 @@ def visible_ruble_price(soup: BeautifulSoup) -> int | None:
         if match:
             prices.append(int(re.sub(r'\s', '', match.group(1))))
     return min(prices) if prices else None
+
+
+def event_location(event: dict) -> str | None:
+    """Venue address from JSON-LD. The Place name is used only when it is not the event title."""
+    place = event.get('location')
+    if isinstance(place, list):
+        place = next((item for item in place if isinstance(item, dict)), None)
+    if not isinstance(place, dict):
+        return place.strip() or None if isinstance(place, str) else None
+    address = place.get('address')
+    parts = []
+    if isinstance(address, dict):
+        street = str(address.get('streetAddress') or '').strip()
+        city = str(address.get('addressLocality') or '').strip()
+        parts = [street] if street else []
+        if city and city.lower() not in street.lower():
+            parts.append(city)
+    elif isinstance(address, str) and address.strip():
+        parts = [address.strip()]
+    if not parts:
+        name = str(place.get('name') or '').strip()
+        if name and name != str(event.get('name') or '').strip():
+            parts = [name]
+    return ', '.join(parts)[:255] or None
