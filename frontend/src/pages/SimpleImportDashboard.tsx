@@ -37,7 +37,7 @@ export default function SimpleImportDashboard() {
   const fetchSources = async () => {
     try {
       const token = localStorage.getItem('access_token');
-      const response = await fetch('/api/admin/import/sources', {
+      const response = await fetch('/api/admin/import/simple/sources', {
         headers: {
           'Authorization': `Bearer ${token}`,
         },
@@ -62,7 +62,7 @@ export default function SimpleImportDashboard() {
 
     try {
       const token = localStorage.getItem('access_token');
-      const response = await fetch('/api/admin/import/fetch', {
+      const response = await fetch('/api/admin/import/simple/fetch', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
@@ -115,7 +115,7 @@ export default function SimpleImportDashboard() {
       const token = localStorage.getItem('access_token');
       const eventsToCreate = Array.from(selectedEvents).map(i => events[i]);
 
-      const response = await fetch('/api/admin/import/create', {
+      const response = await fetch('/api/admin/import/simple/create', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,

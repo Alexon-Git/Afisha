@@ -84,9 +84,9 @@ First event: DevRel Conf...
 - `frontend/src/pages/SimpleImportDashboard.tsx` - интерфейс импорта
 
 ### API endpoints
-- `GET /api/admin/import/sources` - список источников
-- `POST /api/admin/import/fetch` - запустить парсинг
-- `POST /api/admin/import/create` - создать мероприятия
+- `GET /api/admin/import/simple/sources` - список источников простого импорта
+- `POST /api/admin/import/simple/fetch` - запустить парсинг
+- `POST /api/admin/import/simple/create` - создать мероприятия
 
 ## ⚠️ Важно
 

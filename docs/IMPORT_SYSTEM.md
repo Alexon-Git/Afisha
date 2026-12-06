@@ -28,9 +28,9 @@
 - Создание мероприятий в БД
 
 **API** (`backend/app/routers/admin_import.py`):
-- `GET /api/admin/import/sources` - список источников
-- `POST /api/admin/import/fetch` - запустить импорт и получить новые мероприятия
-- `POST /api/admin/import/create` - создать выбранные мероприятия
+- `GET /api/admin/import/simple/sources` - список источников простого импорта
+- `POST /api/admin/import/simple/fetch` - запустить импорт и получить новые мероприятия
+- `POST /api/admin/import/simple/create` - создать выбранные мероприятия
 
 ### Frontend
 

@@ -1,5 +1,9 @@
 # Передача контекста следующему агенту — Afisha
 
+## MVP Demo — источники простого импорта (2026-12-06, ветка `MVP`)
+
+Конфликт GET `/admin/import/sources` устранён: простой импорт использует `/admin/import/simple/sources`, `/fetch`, `/create`; расширенный импорт сохраняет прежний `/admin/import/sources`. Парсеры Bizafisha/Wize не изменялись. После push проверить развёртывание backend и SPA, затем с авторизованной учётной записью открыть `/admin/import` и убедиться, что видны два источника. Live-парсинг отдельно не проверен.
+
 ## MVP Demo — исправление 307 http:// редиректов (2026-12-05, ветка `MVP`, коммит `1b8ab90`)
 
 - **Проблема:** админка на `https://afisha-m4xr.vercel.app/admin/events` получала Mixed Content: запросы `/api/admin/events/?page=1&limit=50`, `/api/categories/?include_inactive=true`, `/api/admin/organizers/` возвращали `HTTP 307 location: http://afisha-demo.duckdns.org/...`. Browser блокировал редирект с HTTPS на HTTP.

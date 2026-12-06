@@ -10,7 +10,7 @@ from ..models import User
 from ..services.event_import_service import EventImportService
 
 
-router = APIRouter(prefix="/admin/import", tags=["import"])
+router = APIRouter(prefix="/admin/import/simple", tags=["import"])
 
 
 class ImportSourceResponse(BaseModel):
