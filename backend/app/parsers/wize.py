@@ -2,6 +2,7 @@
 import json
 import re
 from datetime import datetime
+from zoneinfo import ZoneInfo
 from typing import List, Optional
 from bs4 import BeautifulSoup
 import httpx
@@ -9,6 +10,7 @@ from .base import BaseParser, ParsedEvent
 from .source_dates import visible_date
 from ..services.event_classifier import classify
 from zoneinfo import ZoneInfo
+from .event_facts import event_json_ld, event_date_label, visible_ruble_price
 
 
 class WizeParser(BaseParser):
@@ -48,7 +50,8 @@ class WizeParser(BaseParser):
 
         for fmt in formats:
             try:
-                return datetime.strptime(date_str, fmt)
+                # Source pages show Novosibirsk wall time; keep the zone explicit.
+                return datetime.strptime(date_str, fmt).replace(tzinfo=ZoneInfo('Asia/Novosibirsk'))
             except ValueError:
                 continue
 
@@ -109,6 +112,7 @@ class WizeParser(BaseParser):
             response.raise_for_status()
 
             soup = BeautifulSoup(response.text, 'html.parser')
+            facts = event_json_ld(soup)
 
             # Extract meta information
             title = None
@@ -141,21 +145,12 @@ class WizeParser(BaseParser):
             start_at = None
             event_date = None
 
-            # Look for JSON-LD structured data
-            json_ld_scripts = soup.find_all('script', type='application/ld+json')
-            for script in json_ld_scripts:
+            start_date = facts.get('startDate')
+            if isinstance(start_date, str):
                 try:
-                    data = json.loads(script.string or '')
-                except (ValueError, TypeError):
-                    continue  # malformed JSON-LD: ignore this block only
-                if isinstance(data, dict) and data.get('@type') == 'Event':
-                    start_date = data.get('startDate')
-                    if isinstance(start_date, str):
-                        try:
-                            event_date = datetime.fromisoformat(start_date.replace('Z', '+00:00')).date().isoformat()
-                        except ValueError:
-                            pass
-                    break
+                    event_date = datetime.fromisoformat(start_date.replace('Z', '+00:00')).date().isoformat()
+                except ValueError:
+                    pass
 
             for node in soup.select('main time, main p, main span, article time, article p, article span'):
                 label = node.get_text(' ', strip=True)
@@ -177,10 +172,10 @@ class WizeParser(BaseParser):
                 location=None,
                 organizer_name=None,
                 category=classify(title).slug,
-                price=None,
+                price=visible_ruble_price(soup),
                 image_url=image_url,
                 event_url=url,
-                date_label=event_date,
+                date_label=event_date_label(facts),
                 event_date=event_date,
             )
 

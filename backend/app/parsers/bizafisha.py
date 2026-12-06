@@ -1,13 +1,14 @@
 """Parser for bizafisha.ru events."""
 import re
 from datetime import datetime
+from zoneinfo import ZoneInfo
 from typing import List, Optional
 from bs4 import BeautifulSoup
 import httpx
 from .base import BaseParser, ParsedEvent
 from .source_dates import visible_date
 from ..services.event_classifier import classify
-from zoneinfo import ZoneInfo
+from .event_facts import event_json_ld, event_date_label
 
 
 class BizafishaParser(BaseParser):
@@ -32,6 +33,7 @@ class BizafishaParser(BaseParser):
         # Try different formats
         formats = [
             "%d.%m.%Y %H:%M",
+            "%d %m %Y, %H:%M",  # month already replaced by its number
             "%d %B %Y, %H:%M",
             "%d %b %Y, %H:%M",
         ]
@@ -54,7 +56,8 @@ class BizafishaParser(BaseParser):
 
         for fmt in formats:
             try:
-                return datetime.strptime(date_str, fmt)
+                # Source pages show Novosibirsk wall time; keep the zone explicit.
+                return datetime.strptime(date_str, fmt).replace(tzinfo=ZoneInfo('Asia/Novosibirsk'))
             except ValueError:
                 continue
 
@@ -125,6 +128,7 @@ class BizafishaParser(BaseParser):
         response.raise_for_status()
 
         soup = BeautifulSoup(response.text, 'html.parser')
+        facts = event_json_ld(soup)
 
         # Extract meta tags
         title = None
@@ -197,6 +201,6 @@ class BizafishaParser(BaseParser):
             price=None,
             image_url=image_url,
             event_url=url,
-            date_label=event_date,
+            date_label=event_date_label(facts),
             event_date=event_date,
         )

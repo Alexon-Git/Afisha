@@ -47,3 +47,29 @@ export function catalogLink(filters: CatalogQuery, page = 1): string {
 export function eventId(value: string): number | null {
   return /^[1-9]\d{0,9}$/.test(value) && Number(value) <= 2147483647 ? Number(value) : null;
 }
+
+const TRACKING = /^(?:utm_[a-z0-9_]+|gclid|fbclid|yclid|ysclid|_openstat)$/i;
+const FILTER_ORDER = ['date', 'date_from', 'date_to', 'category', 'sort'] as const;
+
+/** Drops campaign parameters and empty values: they never change the page content. */
+export function cleanSearch(search: Search): Search {
+  return Object.fromEntries(Object.entries(search).filter(([key, value]) => !TRACKING.test(key) && value !== '' && value !== undefined));
+}
+
+/**
+ * Indexing and canonical rules for /events, kept apart:
+ * - invalid parameters: the page is a 404 (no canonical, nothing to index);
+ * - plain pagination: indexable, self canonical (page 1 = /events);
+ * - any filter: noindex,follow with a self canonical on the normalized URL (sort=asc is the default and is dropped).
+ */
+export function catalogSeo(search: Search): { valid: boolean; index: boolean; page: number; path: string } {
+  const { filters, page, error } = catalogQuery(cleanSearch(search));
+  if (error) return { valid: false, index: false, page, path: '/events' };
+  if (filters.sort === 'asc') delete filters.sort;
+  const query = new URLSearchParams();
+  for (const key of FILTER_ORDER) if (filters[key]) query.set(key, filters[key]!);
+  const filtered = [...query.keys()].length > 0;
+  if (page > 1) query.set('page', String(page));
+  const text = query.toString();
+  return { valid: true, index: !filtered, page, path: text ? `/events?${text}` : '/events' };
+}

@@ -20,6 +20,16 @@ interface ImportedEvent {
   image_url: string | null;
   event_url: string | null;
   date_label?: string | null;
+  event_date?: string | null;
+}
+
+interface SkippedCard {
+  index: number;
+  title: string | null;
+  source_url: string | null;
+  event_url: string | null;
+  code: string;
+  reason: string;
 }
 
 export default function SimpleImportDashboard() {
@@ -29,6 +39,8 @@ export default function SimpleImportDashboard() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [skipped, setSkipped] = useState<SkippedCard[]>([]);
+  const [reviewedDates, setReviewedDates] = useState<Record<string, { date: string; time: string }>>({});
   const navigate = useNavigate();
 
   useEffect(() => {
@@ -62,6 +74,8 @@ export default function SimpleImportDashboard() {
     setError('');
     setSuccess('');
     setEvents([]);
+    setSkipped([]);
+    setReviewedDates({});
 
     try {
       const token = localStorage.getItem('access_token');
@@ -102,14 +116,21 @@ export default function SimpleImportDashboard() {
   };
 
   const createEvents = async () => {
-    if (events.length === 0) {
-      setError('Нет мероприятий для добавления');
+    const readyEvents = events.flatMap(event => {
+      if (event.start_at) return [event];
+      const reviewed = reviewedDates[event.source_url];
+      if (!event.event_date || !reviewed?.time || !reviewed.date) return [];
+      return [{ ...event, start_at: `${reviewed.date}T${reviewed.time}:00+07:00` }];
+    });
+    if (readyEvents.length === 0) {
+      setError('Уточните время у организатора и заполните его на карточке');
       return;
     }
 
     setLoading(true);
     setError('');
     setSuccess('');
+    setSkipped([]);
 
     try {
       const token = localStorage.getItem('access_token');
@@ -119,7 +140,7 @@ export default function SimpleImportDashboard() {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ events }),
+        body: JSON.stringify({ events: readyEvents }),
       });
 
       if (!response.ok) {
@@ -127,14 +148,21 @@ export default function SimpleImportDashboard() {
       }
 
       const data = await response.json();
+      const createdUrls = new Set<string>(data.created_source_urls || []);
+      setEvents(current => current.filter(event => !createdUrls.has(event.event_url || event.source_url)));
       setSuccess(`Создано ${data.created_count} мероприятий как черновики`);
-
-      setEvents([]);
+      const skippedCards: SkippedCard[] = Array.isArray(data.skipped) ? data.skipped : [];
+      setSkipped(skippedCards);
+      if (data.skipped_count) {
+        setError(`Не добавлено мероприятий: ${data.skipped_count}. Карточки остались в списке; причины указаны ниже.`);
+      }
 
       // Redirect to events list after a delay
-      setTimeout(() => {
-        navigate('/events');
-      }, 2000);
+      if (!data.skipped_count && readyEvents.length === events.length) {
+        setTimeout(() => {
+          navigate('/events');
+        }, 2000);
+      }
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -163,6 +191,9 @@ export default function SimpleImportDashboard() {
     if (price === 0) return 'Бесплатно';
     return `${price} ₽`;
   };
+
+  const readyCount = events.filter(event => event.start_at ||
+    (event.event_date && reviewedDates[event.source_url]?.date && reviewedDates[event.source_url]?.time)).length;
 
   return (
     <div className="container mx-auto px-4 py-8 max-w-7xl">
@@ -229,6 +260,15 @@ export default function SimpleImportDashboard() {
       {error && (
         <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-6" role="alert">
           <p>{error}</p>
+          {skipped.length > 0 && (
+            <ul className="mt-2 list-disc pl-5 text-sm">
+              {skipped.map(item => (
+                <li key={`${item.index}-${item.code}`}>
+                  <span className="font-medium">{item.title || 'Без названия'}</span>: {item.reason}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
 
@@ -324,6 +364,49 @@ export default function SimpleImportDashboard() {
 
                   {/* Action Button */}
                   <div>
+                    <a
+                      href={event.event_url?.startsWith('https://') ? event.event_url : event.source_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="block w-full px-4 py-2 mb-2 text-center bg-blue-50 text-blue-700 rounded-lg font-medium hover:bg-blue-100"
+                    >
+                      {event.event_url && event.event_url !== event.source_url
+                        ? 'Проверить первоисточник'
+                        : 'Открыть карточку источника'}
+                    </a>
+                    {event.event_url && event.event_url !== event.source_url && (
+                      <a href={event.source_url} target="_blank" rel="noopener noreferrer"
+                        className="block text-xs text-blue-700 underline mb-2">
+                        Карточка источника
+                      </a>
+                    )}
+                    {!event.start_at && (
+                      event.event_date ? (
+                        <div className="mb-3 rounded bg-amber-50 p-3 text-sm text-gray-800">
+                          <p className="mb-2">Сверьте дату и время у организатора. Время Новосибирска.</p>
+                          <div className="flex gap-2">
+                            <label className="flex-1">Дата
+                              <input type="date" value={reviewedDates[event.source_url]?.date || event.event_date}
+                                onChange={e => setReviewedDates(current => ({ ...current,
+                                  [event.source_url]: { date: e.target.value, time: current[event.source_url]?.time || '' }
+                                }))}
+                                className="block w-full rounded border border-gray-300 p-2" />
+                            </label>
+                            <label className="w-28">Время
+                              <input type="time" value={reviewedDates[event.source_url]?.time || ''}
+                                onChange={e => setReviewedDates(current => ({ ...current,
+                                  [event.source_url]: { date: current[event.source_url]?.date || event.event_date || '', time: e.target.value }
+                                }))}
+                                className="block w-full rounded border border-gray-300 p-2" />
+                            </label>
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="text-xs text-amber-700 mb-2">
+                          Точное время не указано. Добавьте событие вручную после проверки.
+                        </p>
+                      )
+                    )}
                     <button
                       onClick={() => removeEvent(index)}
                       disabled={loading}
@@ -342,7 +425,7 @@ export default function SimpleImportDashboard() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-lg font-semibold text-gray-900">
-                  Готово к добавлению: {events.length} мероприятий
+                  Готово к добавлению: {readyCount} из {events.length}
                 </p>
                 <p className="text-sm text-gray-600 mt-1">
                   Мероприятия будут добавлены как черновики для дальнейшей проверки
@@ -350,7 +433,7 @@ export default function SimpleImportDashboard() {
               </div>
               <button
                 onClick={createEvents}
-                disabled={loading || events.length === 0}
+                disabled={loading || readyCount === 0}
                 className="px-8 py-3 bg-green-600 text-white font-medium rounded-lg hover:bg-green-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
               >
                 Добавить оставшиеся мероприятия

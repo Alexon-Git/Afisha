@@ -16,6 +16,7 @@ export interface Event {
   description: string | null;
   datetime: string;
   end_at?: string | null;
+  time_specified?: boolean;
   location: string;
   image_url: string | null;
   category_id: number | null;

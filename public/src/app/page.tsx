@@ -4,11 +4,16 @@ import { EventGrid, ApiError, DateNote } from '../components/Events';
 import { DateScroller } from '../components/DateScroller';
 import { AdSlot } from '../components/AdSlot';
 import { getAdSlot } from '../domain/adSlots';
+import { pageMetadata, siteJsonLd } from '../domain/seo';
 
 export const dynamic = 'force-dynamic';
+export function generateMetadata() {
+  return pageMetadata('Бизнес Афиша — деловые мероприятия Новосибирска', 'Находите встречи, конференции и события для развития бизнеса.', '/');
+}
 
 export default async function HomePage() {
   const adPreview = process.env.AD_PREVIEW === 'true';
+  const site = siteJsonLd();
   let content;
   let categories: { id: number; name: string; slug: string }[] = [];
   try {
@@ -34,5 +39,6 @@ export default async function HomePage() {
     </section>}
     <section className="partner-panel"><p className="eyebrow">Для организаторов</p><h2>Расскажите о деловом событии</h2><p>В афише публикуются мероприятия после редакционной проверки. В демо можно отправить тестовую заявку без оплаты.</p><a className="button" href="/advertising">Оставить тестовую заявку</a></section>
     <AdSlot config={getAdSlot('home_bottom')} preview={adPreview} />
+    {site && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: site }} />}
   </main>;
 }

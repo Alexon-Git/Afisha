@@ -99,6 +99,7 @@ curl -fsS https://<name>.duckdns.org/health
    - `INTERNAL_API_URL=https://<name>.duckdns.org`
    - `SITE_URL=https://<project>.vercel.app`
    - `SITE_NOINDEX=1`
+   - `SITE_INDEXING` не задавать (индексация открывается только в public production, см. `public/README.md`)
    - `AD_ENABLED=false`
    - `AD_PREVIEW=true`
 3. После первого deploy узнать домен и обновить `SITE_URL` на сервере (`CORS_ORIGINS` в `.env`), затем `docker compose up -d`.

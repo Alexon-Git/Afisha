@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { getPublishedEvent } from '../../../api/server';
 import { ApiNotFoundError, ApiUnavailableError } from '../../../api/http';
 import { eventId } from '../../../domain/catalog';
-import { eventJsonLd, pageMetadata } from '../../../domain/seo';
+import { eventJsonLd, eventMetadata, pageMetadata } from '../../../domain/seo';
 import { externalUrl } from '../../../domain/safety';
 import { EventDate, Status, DateNote, ApiError } from '../../../components/Events';
 import { Poster } from '../../../components/Poster';
@@ -28,7 +28,7 @@ const load = cache(async (value: string) => {
 export async function generateMetadata({ params }: Props) {
   try {
     const event = await load((await params).id);
-    return pageMetadata(`${event.title} — Бизнес Афиша`, (event.description || `Деловое мероприятие. ${event.location}`).slice(0, 180), `/events/${event.id}`);
+    return eventMetadata(event);
   } catch (error) {
     if (!(error instanceof ApiUnavailableError)) throw error;
     return pageMetadata('Мероприятие временно недоступно', 'Попробуйте открыть страницу позже.', '/events', false);
@@ -39,8 +39,7 @@ export default async function EventPage({ params }: Props) {
   // Missing/hidden events are resolved before rendering or streaming any body.
   let event;
   try { event = await load((await params).id); } catch (error) {
-    if (!(error instanceof ApiUnavailableError)) throw error;
-    return <main id="main" className="shell main"><h1>Мероприятие</h1><ApiError /></main>;
+    throw error;
   }
   const url = externalUrl(event.event_url);
   const source = externalUrl(event.source);
@@ -54,7 +53,7 @@ export default async function EventPage({ params }: Props) {
       <section className="description"><h2>О мероприятии</h2><p>{event.description || 'Подробности уточняйте у организатора.'}</p></section>
       {source && <a href={source} target="_blank" rel="noopener noreferrer nofollow">Информация из первоисточника ↗</a>}
     </div><aside className="event-summary" aria-label="Информация о мероприятии">
-      <dl><dt>Дата и время</dt><dd><EventDate value={event.datetime} endAt={event.end_at} /></dd><dt>Место</dt><dd>{event.location}</dd>
+      <dl><dt>Дата и время</dt><dd><EventDate value={event.datetime} endAt={event.end_at} timeSpecified={event.time_specified !== false} /></dd><dt>Место</dt><dd>{event.location}</dd>
         {event.organizer?.name && <><dt>Организатор</dt><dd>{event.organizer.name}</dd></>}
         <dt>Стоимость</dt><dd>{formatEventPrice(event)}</dd>
       </dl><DateNote />
