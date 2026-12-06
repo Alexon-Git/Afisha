@@ -24,6 +24,7 @@ interface ImportedEvent {
 
 export default function SimpleImportDashboard() {
   const [sources, setSources] = useState<ImportSource[]>([]);
+  const [selectedSources, setSelectedSources] = useState<string[] | null>(null);
   const [events, setEvents] = useState<ImportedEvent[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -55,6 +56,8 @@ export default function SimpleImportDashboard() {
   };
 
   const fetchEvents = async () => {
+    const sourceUrls = selectedSources ?? sources.map(source => source.url);
+    if (sourceUrls.length === 0) return;
     setLoading(true);
     setError('');
     setSuccess('');
@@ -68,6 +71,7 @@ export default function SimpleImportDashboard() {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
+        body: JSON.stringify({ source_urls: sourceUrls }),
       });
 
       if (!response.ok) {
@@ -82,6 +86,15 @@ export default function SimpleImportDashboard() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const toggleSource = (url: string) => {
+    setSelectedSources(current => {
+      if (current === null) return [url];
+      return current.includes(url) ? current.filter(value => value !== url) : [...current, url];
+    });
+    setEvents([]);
+    setSuccess('');
   };
 
   const removeEvent = (index: number) => {
@@ -167,9 +180,15 @@ export default function SimpleImportDashboard() {
       <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
         <h2 className="text-xl font-semibold text-gray-900 mb-4">Источники</h2>
         {sources.length > 0 ? (
+          <>
+          <p className="text-sm text-gray-600 mb-3">Изначально выбраны все. Нажмите на источник, чтобы оставить только его; затем можно добавить другие.</p>
+          <button type="button" onClick={() => { setSelectedSources(null); setEvents([]); setSuccess(''); }}
+            className="text-blue-600 hover:underline mb-4">Выбрать все</button>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
             {sources.map((source, index) => (
-              <div key={index} className="flex items-center p-4 bg-gray-50 rounded-lg">
+              <button type="button" key={source.url || index} aria-pressed={selectedSources === null || selectedSources.includes(source.url)}
+                onClick={() => toggleSource(source.url)} disabled={loading}
+                className={`flex items-center p-4 rounded-lg border text-left ${selectedSources === null || selectedSources.includes(source.url) ? 'bg-blue-50 border-blue-500' : 'bg-gray-50 border-gray-200'}`}>
                 <div className="flex-shrink-0 w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
                   <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" />
@@ -179,16 +198,17 @@ export default function SimpleImportDashboard() {
                   <p className="font-medium text-gray-900">{source.name}</p>
                   <p className="text-sm text-gray-500">{source.url}</p>
                 </div>
-              </div>
+              </button>
             ))}
           </div>
+          </>
         ) : (
           <p className="text-gray-500">Источники не найдены</p>
         )}
 
         <button
           onClick={fetchEvents}
-          disabled={loading || sources.length === 0}
+          disabled={loading || sources.length === 0 || selectedSources?.length === 0}
           className="w-full md:w-auto px-6 py-3 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
         >
           {loading ? (

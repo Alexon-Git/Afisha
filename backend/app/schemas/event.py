@@ -60,6 +60,7 @@ class EventBase(PricingFields):
     title: str
     description: Optional[str] = None
     datetime: EventInstant
+    time_specified: bool = True
     end_at: Optional[EventInstant] = None
     location: str
     image_url: Optional[str] = None
@@ -93,6 +94,7 @@ class EventUpdate(EventMetadataInput, PricingFields):
     title: Optional[str] = None
     description: Optional[str] = None
     datetime: Optional[EventInstant] = None
+    time_specified: Optional[bool] = None
     end_at: Optional[EventInstant] = None
     location: Optional[str] = None
     image_url: Optional[str] = None
@@ -102,7 +104,7 @@ class EventUpdate(EventMetadataInput, PricingFields):
     discount: Optional[int] = Field(default=None, ge=0, le=100)
     payment_url: Optional[str] = None
 
-    @field_validator("title", "datetime", "location")
+    @field_validator("title", "datetime", "location", "time_specified")
     @classmethod
     def required_fields_cannot_be_null(cls, value):
         # Validators run for explicitly supplied fields, not omitted defaults.
