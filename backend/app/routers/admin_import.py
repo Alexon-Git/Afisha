@@ -93,6 +93,8 @@ async def create_events_from_import(
             "success": True,
             "created_count": len(created_events),
             "event_ids": [event.id for event in created_events],
+            "created_source_urls": [event.source for event in created_events],
+            "skipped_count": len(events_data) - len(created_events),
         }
     except Exception as e:
         db.rollback()
