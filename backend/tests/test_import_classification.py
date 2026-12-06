@@ -16,6 +16,10 @@ def run_create(db, items):
     return asyncio.run(EventImportService(db).create_events_from_import(items, 1))
 
 
+def run_report(db, items):
+    return asyncio.run(EventImportService(db).create_events_with_report(items, 1))
+
+
 def test_canonical_url_strips_tracking_only():
     assert canonical_url('https://A.test/ev/?utm_source=x&id=5#top') == 'https://a.test/ev?id=5'
     assert canonical_url('https://a.test/ev/') == canonical_url('https://a.test/ev?fbclid=1')
@@ -47,3 +51,39 @@ def test_reimport_with_tracking_url_is_idempotent(event_sessions):
         assert len(run_create(db, [item('https://s.test/x?utm_source=a', 'Встреча')])) == 1
         assert run_create(db, [item('https://s.test/x?utm_medium=b#y', 'Встреча')]) == []
         assert run_create(db, [item('https://s.test/x/', 'Встреча')]) == []
+
+
+def _seed_two_categories(event_sessions):
+    with event_sessions.begin() as db:
+        db.add(Category(name='Конференции', slug='conferences', is_active=True))
+        db.add(Category(name='Нетворкинг', slug='networking', is_active=True))
+
+
+def test_reimport_keeps_manual_category(event_sessions):
+    _seed_two_categories(event_sessions)
+    url = 'https://s.test/manual'
+    with event_sessions() as db:
+        run_create(db, [item(url, 'Конференция по логистике')])
+        event = db.scalar(select(Event).where(Event.source == url))
+        networking = db.scalar(select(Category.id).where(Category.slug == 'networking'))
+        event.category_id = networking          # editor's manual choice
+        db.commit()
+        _, skipped = run_report(db, [item(url, 'Конференция по логистике')])
+        db.refresh(event)
+        assert [s['code'] for s in skipped] == ['duplicate_source']
+        assert event.category_id == networking
+
+
+def test_reimport_keeps_intentionally_empty_category(event_sessions):
+    _seed_two_categories(event_sessions)
+    url = 'https://s.test/empty'
+    with event_sessions() as db:
+        run_create(db, [item(url, 'Конференция по логистике')])
+        event = db.scalar(select(Event).where(Event.source == url))
+        assert event.category_id is not None
+        event.category_id = None                # editor intentionally cleared it
+        db.commit()
+        _, skipped = run_report(db, [item(url, 'Конференция по логистике')])
+        db.refresh(event)
+        assert [s['code'] for s in skipped] == ['duplicate_source']
+        assert event.category_id is None
