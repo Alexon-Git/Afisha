@@ -1,7 +1,7 @@
 """httpx client guard for the legacy list parsers (wize, bizafisha).
 
 Every request, including each redirect hop, must stay on the source's own host over
-http(s); oversized responses are refused by declared Content-Length.
+http(s); oversized responses are refused by declared Content-Length and by the bytes actually streamed.
 """
 from urllib.parse import urlsplit
 
@@ -31,6 +31,15 @@ def guarded_client(source_url: str, **kwargs) -> httpx.AsyncClient:
         length = response.headers.get('content-length', '')
         if length.isdigit() and int(length) > MAX_BYTES:
             raise UnsafeRequest('response too large')
+        # Content-Length may be absent (chunked) or lie, and gzip can expand: count the
+        # decoded bytes actually received and stop as soon as the limit is crossed.
+        chunks, size = [], 0
+        async for chunk in response.aiter_bytes():
+            size += len(chunk)
+            if size > MAX_BYTES:
+                raise UnsafeRequest('response too large')
+            chunks.append(chunk)
+        response._content = b''.join(chunks)  # already consumed; let httpx reuse it
 
     hooks = {'request': [check_request], 'response': [check_response]}
     return httpx.AsyncClient(event_hooks=hooks, max_redirects=MAX_REDIRECTS, **kwargs)

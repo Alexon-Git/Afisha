@@ -43,3 +43,46 @@ def test_oversized_response_refused():
     big = lambda r: httpx.Response(200, headers={'content-length': str(safe_http.MAX_BYTES + 1)}, content=b'x')
     with pytest.raises(UnsafeRequest):
         run(big, 'https://example.test/a')
+
+
+def chunked(total, step=500_000):
+    async def body():
+        for _ in range(total // step):
+            yield b'x' * step
+    return body()
+
+
+def test_chunked_response_without_content_length_is_cut_off():
+    handler = lambda r: httpx.Response(200, content=chunked(safe_http.MAX_BYTES + 1_000_000))
+    with pytest.raises(UnsafeRequest):
+        run(handler, 'https://example.test/a')
+
+
+def test_understated_content_length_does_not_bypass_limit():
+    handler = lambda r: httpx.Response(200, headers={'content-length': '10'},
+                                       content=chunked(safe_http.MAX_BYTES + 1_000_000))
+    with pytest.raises(Exception):
+        run(handler, 'https://example.test/a')
+
+
+def test_gzip_bomb_is_limited_by_decoded_size():
+    import gzip
+    packed = gzip.compress(b'\0' * (safe_http.MAX_BYTES + 1_000_000))
+    handler = lambda r: httpx.Response(200, headers={'content-encoding': 'gzip'}, content=packed)
+    assert len(packed) < safe_http.MAX_BYTES
+    with pytest.raises(UnsafeRequest):
+        run(handler, 'https://example.test/a')
+
+
+def test_chunked_response_within_limit_is_readable():
+    handler = lambda r: httpx.Response(200, content=chunked(1_000_000))
+    assert len(run(handler, 'https://example.test/a').content) == 1_000_000
+
+
+def test_redirect_body_is_limited_too():
+    def handler(request):
+        if request.url.path == '/a':
+            return httpx.Response(302, headers={'location': 'https://example.test/b'})
+        return httpx.Response(200, content=chunked(safe_http.MAX_BYTES + 1_000_000))
+    with pytest.raises(UnsafeRequest):
+        run(handler, 'https://example.test/a')

@@ -7,6 +7,7 @@ from urllib.robotparser import RobotFileParser
 from zoneinfo import ZoneInfo
 
 import httpx
+from app.parsers.safe_http import guarded_client
 from bs4 import BeautifulSoup
 
 from .base import BaseParser, ParsedEvent
@@ -80,7 +81,7 @@ class CharismaParser(BaseParser):
         return events
 
     async def fetch_events(self) -> list[ParsedEvent]:
-        async with httpx.AsyncClient(timeout=20.0, follow_redirects=False) as client:
+        async with guarded_client(self.source_url, timeout=20.0, follow_redirects=False) as client:
             robots = await client.get(f'{self.source_url}/robots.txt')
             robots.raise_for_status()
             policy = RobotFileParser()
