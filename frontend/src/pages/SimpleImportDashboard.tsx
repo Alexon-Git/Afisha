@@ -24,7 +24,6 @@ interface ImportedEvent {
 export default function SimpleImportDashboard() {
   const [sources, setSources] = useState<ImportSource[]>([]);
   const [events, setEvents] = useState<ImportedEvent[]>([]);
-  const [selectedEvents, setSelectedEvents] = useState<Set<number>>(new Set());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -84,26 +83,13 @@ export default function SimpleImportDashboard() {
     }
   };
 
-  const toggleEvent = (index: number) => {
-    const newSelected = new Set(selectedEvents);
-    if (newSelected.has(index)) {
-      newSelected.delete(index);
-    } else {
-      newSelected.add(index);
-    }
-    setSelectedEvents(newSelected);
-  };
-
   const removeEvent = (index: number) => {
-    setEvents(events.filter((_, i) => i !== index));
-    const newSelected = new Set(selectedEvents);
-    newSelected.delete(index);
-    setSelectedEvents(newSelected);
+    setEvents(current => current.filter((_, i) => i !== index));
   };
 
   const createEvents = async () => {
-    if (selectedEvents.size === 0) {
-      setError('Выберите хотя бы одно мероприятие');
+    if (events.length === 0) {
+      setError('Нет мероприятий для добавления');
       return;
     }
 
@@ -113,15 +99,13 @@ export default function SimpleImportDashboard() {
 
     try {
       const token = localStorage.getItem('access_token');
-      const eventsToCreate = Array.from(selectedEvents).map(i => events[i]);
-
       const response = await fetch('/api/admin/import/simple/create', {
         method: 'POST',
         headers: {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ events: eventsToCreate }),
+        body: JSON.stringify({ events }),
       });
 
       if (!response.ok) {
@@ -131,9 +115,7 @@ export default function SimpleImportDashboard() {
       const data = await response.json();
       setSuccess(`Создано ${data.created_count} мероприятий как черновики`);
 
-      // Clear selected and created events
-      setEvents(events.filter((_, i) => !selectedEvents.has(i)));
-      setSelectedEvents(new Set());
+      setEvents([]);
 
       // Redirect to events list after a delay
       setTimeout(() => {
@@ -242,20 +224,14 @@ export default function SimpleImportDashboard() {
             <h2 className="text-xl font-semibold text-gray-900">
               Найдено мероприятий: {events.length}
             </h2>
-            <div className="text-sm text-gray-600">
-              Выбрано: {selectedEvents.size}
-            </div>
+            <div className="text-sm text-gray-600">Удалите мероприятия, которые не нужно добавлять</div>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-6">
             {events.map((event, index) => (
               <div
                 key={index}
-                className={`bg-white rounded-lg shadow-sm border-2 transition-all ${
-                  selectedEvents.has(index)
-                    ? 'border-blue-500 ring-2 ring-blue-200'
-                    : 'border-gray-200 hover:border-gray-300'
-                }`}
+                className="bg-white rounded-lg shadow-sm border border-gray-200"
               >
                 {/* Event Image */}
                 {event.image_url && (
@@ -325,21 +301,12 @@ export default function SimpleImportDashboard() {
                     )}
                   </div>
 
-                  {/* Action Buttons */}
-                  <div className="flex gap-2">
-                    <button
-                      onClick={() => toggleEvent(index)}
-                      className={`flex-1 px-4 py-2 rounded-lg font-medium transition-colors ${
-                        selectedEvents.has(index)
-                          ? 'bg-blue-600 text-white hover:bg-blue-700'
-                          : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
-                      }`}
-                    >
-                      {selectedEvents.has(index) ? '✓ Выбрано' : 'Выбрать'}
-                    </button>
+                  {/* Action Button */}
+                  <div>
                     <button
                       onClick={() => removeEvent(index)}
-                      className="px-4 py-2 bg-red-50 text-red-600 rounded-lg font-medium hover:bg-red-100 transition-colors"
+                      disabled={loading}
+                      className="w-full px-4 py-2 bg-red-50 text-red-600 rounded-lg font-medium hover:bg-red-100 disabled:opacity-50 transition-colors"
                     >
                       Удалить
                     </button>
@@ -354,7 +321,7 @@ export default function SimpleImportDashboard() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-lg font-semibold text-gray-900">
-                  Готово к добавлению: {selectedEvents.size} мероприятий
+                  Готово к добавлению: {events.length} мероприятий
                 </p>
                 <p className="text-sm text-gray-600 mt-1">
                   Мероприятия будут добавлены как черновики для дальнейшей проверки
@@ -362,10 +329,10 @@ export default function SimpleImportDashboard() {
               </div>
               <button
                 onClick={createEvents}
-                disabled={loading || selectedEvents.size === 0}
+                disabled={loading || events.length === 0}
                 className="px-8 py-3 bg-green-600 text-white font-medium rounded-lg hover:bg-green-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
               >
-                Добавить выбранные
+                Добавить оставшиеся мероприятия
               </button>
             </div>
           </div>
