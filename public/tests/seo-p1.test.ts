@@ -44,7 +44,7 @@ test('pagination metadata: plain deeper pages self-canonical and indexable, filt
   assert.equal(plain.alternates?.canonical, 'https://afisha.example.test/blog?page=2');
   assert.deepEqual(plain.robots, { index: true, follow: true });
   const filtered = blogListMetadata(1, 'news');
-  assert.equal(filtered.alternates?.canonical, 'https://afisha.example.test/blog');
+  assert.equal(filtered.alternates?.canonical, 'https://afisha.example.test/blog?category=news');
   assert.deepEqual(filtered.robots, { index: false, follow: true });
   assert.deepEqual(pageMetadata('T', 'D', '/x', false).robots, { index: false, follow: false });
 });

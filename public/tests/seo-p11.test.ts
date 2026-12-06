@@ -224,3 +224,18 @@ test('A1: attendance mode is not inferred from digits alone; registration link i
   assert.ok(json);
   assert.equal('sameAs' in JSON.parse(json!), false);
 });
+
+test('A3: blog filters use self canonical + noindex,follow like the catalog', async () => {
+  const { blogListMetadata } = await import('../src/domain/blog.ts');
+  Object.assign(process.env, { SITE_URL: 'https://afisha.example.test', SITE_INDEXING: 'production' });
+  const canonical = (m: { alternates?: unknown }) => (m.alternates as { canonical?: string } | undefined)?.canonical;
+  const rows: [number, string | undefined, boolean, string][] = [
+    [1, undefined, true, '/blog'], [2, undefined, true, '/blog?page=2'],
+    [1, 'news', false, '/blog?category=news'], [3, 'news', false, '/blog?category=news&page=3'],
+  ];
+  for (const [page, category, index, path] of rows) {
+    const meta = blogListMetadata(page, category);
+    assert.equal(canonical(meta), `https://afisha.example.test${path}`, path);
+    assert.deepEqual(meta.robots, { index, follow: true }, path);
+  }
+});
