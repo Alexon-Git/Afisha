@@ -21,7 +21,11 @@ if url.startswith('sqlite:///'):
     if not os.path.exists(path):
         sys.exit(f'No SQLite file at {path}: nothing to diagnose. Set DATABASE_URL to a real database.')
     url = f'sqlite:///file:{path}?mode=ro&uri=true'
-engine = create_engine(url)
+connect_args = {}
+if url.startswith(('postgresql', 'postgres')):
+    # Server-side guard: any write in this session fails.
+    connect_args['options'] = '-c default_transaction_read_only=on'
+engine = create_engine(url, connect_args=connect_args)
 flags = Counter()
 samples = {}
 try:
@@ -29,8 +33,12 @@ try:
 except OperationalError as exc:
     sys.exit(f'Database unreachable ({type(exc.orig).__name__}). Run inside the compose network or set DATABASE_URL to a reachable read-only replica.')
 with conn_ctx as conn:
-    cols = {r[1] for r in conn.execute(text('PRAGMA table_info(events)'))} if engine.dialect.name == 'sqlite' else None
-    has_ts = cols is None or 'time_specified' in cols
+    if engine.dialect.name == 'sqlite':
+        cols = {r[1] for r in conn.execute(text('PRAGMA table_info(events)'))}
+    else:  # production may not have migration 0012 yet
+        cols = {r[0] for r in conn.execute(text(
+            "SELECT column_name FROM information_schema.columns WHERE table_name = 'events'"))}
+    has_ts = 'time_specified' in cols
     sql = 'SELECT id, title, datetime, source' + (', time_specified' if has_ts else '') + ' FROM events'
     rows = conn.execute(text(sql)).fetchall()
     for row in rows:
