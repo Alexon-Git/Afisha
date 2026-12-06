@@ -10,6 +10,7 @@ import httpx
 from bs4 import BeautifulSoup
 
 from .base import BaseParser, ParsedEvent
+from ..services.event_classifier import classify
 
 
 MONTHS = {
@@ -72,8 +73,9 @@ class CharismaParser(BaseParser):
             events.append(ParsedEvent(
                 source_name=self.source_name, source_url=url, title=title,
                 description=description, start_at=None, end_at=None,
-                location=None, organizer_name='Центр «Харизма»', category=None,
+                location=None, organizer_name='Центр «Харизма»', category=classify(title).slug,
                 price=None, image_url=None, event_url=url, date_label=date_label,
+                event_date=day.isoformat(),
             ))
         return events
 
