@@ -16,7 +16,7 @@
 
   /* Текст */
   --color-text: #1D1B2A;
-  --color-text-muted: #747287;
+  --color-text-muted: #686680; /* WCAG AA 4.5:1 on all tinted surfaces incl. #ECEBFF (was 3.98:1) */
   --color-text-subtle: #9290A4;
 
   /* Границы и фокус */
