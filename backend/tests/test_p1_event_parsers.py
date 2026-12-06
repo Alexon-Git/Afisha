@@ -49,6 +49,7 @@ def test_aggregator_cards_only_expose_facts_and_primary_link():
     assert event.title == "Форум бизнеса"
     assert event.start_at is None
     assert event.date_label.startswith("2027-03-08")
+    assert event.event_date == "2027-03-08"
     assert event.description is None
     assert event.event_url == "https://organizer.ru/register?ticket=1"
     assert event.source_url == url
@@ -87,3 +88,20 @@ def test_date_only_card_does_not_create_event_or_organizer():
         assert asyncio.run(service.create_events_from_import([item], user_id=1)) == []
         assert db.scalar(select(Event)) is None
         assert db.scalar(select(Organizer)) is None
+
+
+def test_editor_confirmed_time_creates_aggregator_draft():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    card = ExpoAfishaParser().parse_detail('''<script type="application/ld+json">
+      {"@type":"Event","name":"Деловой форум","startDate":"2027-03-08"}</script>''',
+      "https://expoafisha.ru/events/forum/").to_dict()
+    assert card["start_at"] is None
+    card["start_at"] = card["event_date"] + "T10:30:00+07:00"
+    with Session(engine) as db:
+        created = asyncio.run(EventImportService(db).create_events_from_import([card], user_id=1))
+        assert len(created) == 1
+        event = db.scalar(select(Event))
+        assert event.datetime.hour == 3 and event.datetime.minute == 30
+        assert event.publication_status.value == "draft"
+        assert event.source == card["event_url"]

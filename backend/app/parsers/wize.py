@@ -5,6 +5,7 @@ from typing import List, Optional
 from bs4 import BeautifulSoup
 import httpx
 from .base import BaseParser, ParsedEvent
+from .event_facts import event_json_ld, event_date_label, visible_ruble_price
 
 
 class WizeParser(BaseParser):
@@ -105,6 +106,7 @@ class WizeParser(BaseParser):
             response.raise_for_status()
 
             soup = BeautifulSoup(response.text, 'html.parser')
+            facts = event_json_ld(soup)
 
             # Extract meta information
             title = None
@@ -161,9 +163,10 @@ class WizeParser(BaseParser):
                 location=None,
                 organizer_name=None,
                 category=None,
-                price=None,
+                price=visible_ruble_price(soup),
                 image_url=image_url,
                 event_url=url,
+                date_label=event_date_label(facts),
             )
 
         except Exception as e:

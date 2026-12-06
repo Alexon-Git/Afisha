@@ -75,6 +75,7 @@ class AggregatorParser(BaseParser):
             organizer_name=organizer.get("name") if isinstance(organizer, dict) else None,
             category=None, price=None, image_url=None,
             date_label=f"{start_day.isoformat()} — время проверить у организатора",
+            event_date=start_day.isoformat(),
         )
 
     async def fetch_events(self) -> list[ParsedEvent]:

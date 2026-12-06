@@ -34,6 +34,7 @@ class ImportedEventData(BaseModel):
     image_url: str | None = None
     event_url: str | None = None
     date_label: str | None = None
+    event_date: str | None = None
 
 
 class CreateEventsRequest(BaseModel):

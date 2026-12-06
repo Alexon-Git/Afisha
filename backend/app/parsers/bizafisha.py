@@ -5,6 +5,7 @@ from typing import List, Optional
 from bs4 import BeautifulSoup
 import httpx
 from .base import BaseParser, ParsedEvent
+from .event_facts import event_json_ld, event_date_label
 
 
 class BizafishaParser(BaseParser):
@@ -122,6 +123,7 @@ class BizafishaParser(BaseParser):
         response.raise_for_status()
 
         soup = BeautifulSoup(response.text, 'html.parser')
+        facts = event_json_ld(soup)
 
         # Extract meta tags
         title = None
@@ -203,4 +205,5 @@ class BizafishaParser(BaseParser):
             price=None,
             image_url=image_url,
             event_url=url,
+            date_label=event_date_label(facts),
         )
