@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import type { Event } from '../api/types.ts';
-import { eventDate } from './dates.ts';
+import { eventDate, novosibirskIso } from './dates.ts';
+import { attendanceMode } from './format.ts';
 import { eventOffer } from './price.ts';
 import { externalUrl, imagePath, indexingAllowed, siteOrigin } from './safety.ts';
 
@@ -42,17 +43,22 @@ export function eventJsonLd(event: Event): string | null {
   const statuses = { scheduled: 'EventScheduled', cancelled: 'EventCancelled', postponed: 'EventPostponed' };
   const image = imagePath(event.image_url);
   const offer = eventOffer(event, externalUrl(event.event_url));
-  // The location field is a physical venue; it is online only when it says so explicitly.
-  const online = /онлайн|online|zoom|вебинар/i.test(event.location);
+  const mode = attendanceMode(event.location);
+  const page = `${origin}/events/${event.id}`;
+  const online = { '@type': 'VirtualLocation', url: externalUrl(event.event_url) || page };
+  const place = { '@type': 'Place', name: event.location };
+  const start = novosibirskIso(new Date(date.iso));
+  const endIso = end?.aware && end.iso && Date.parse(end.iso) > Date.parse(date.iso) ? novosibirskIso(new Date(end.iso)) : null;
+  if (!start) return null;
+  const modes = { offline: 'OfflineEventAttendanceMode', online: 'OnlineEventAttendanceMode', mixed: 'MixedEventAttendanceMode' };
   return safeJson({
     '@context': 'https://schema.org', '@type': 'Event', name: event.title,
-    description: event.description || undefined, startDate: date.iso,
-    endDate: end?.aware && end.iso && Date.parse(end.iso) > Date.parse(date.iso) ? end.iso : undefined,
+    description: event.description || undefined, startDate: start, endDate: endIso || undefined,
     eventStatus: `https://schema.org/${statuses[event.event_status]}`,
-    eventAttendanceMode: `https://schema.org/${online ? 'OnlineEventAttendanceMode' : 'OfflineEventAttendanceMode'}`,
-    url: `${origin}/events/${event.id}`,
+    eventAttendanceMode: mode ? `https://schema.org/${modes[mode]}` : undefined,
+    url: page,
     image: image ? [`${origin}${image}`] : undefined,
-    location: online ? { '@type': 'VirtualLocation', url: externalUrl(event.event_url) || `${origin}/events/${event.id}` } : { '@type': 'Place', name: event.location },
+    location: mode === 'online' ? online : mode === 'mixed' ? [place, online] : place,
     organizer: event.organizer?.name ? { '@type': 'Organization', name: event.organizer.name } : undefined,
     offers: offer || undefined,
     sameAs: externalUrl(event.event_url) || undefined,

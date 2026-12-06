@@ -84,7 +84,7 @@ async function start(siteUrl = '', extra = {}) {
   app = spawn(process.execPath, ['.next/standalone/server.js'], {
     env: { PATH: process.env.PATH, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1',
       HOSTNAME: '127.0.0.1', PORT: String(port), INTERNAL_API_URL: `http://127.0.0.1:${backendPort}`,
-      SITE_URL: siteUrl === 'local' ? base : siteUrl, ALLOW_LOCAL_SITE_URL: '1',
+      SITE_URL: siteUrl === 'local' ? base : siteUrl, ALLOW_LOCAL_SITE_URL: '1', SITEMAP_MEMO_TTL_MS: '0',
       ...(siteUrl === 'local' ? { SITE_INDEXING: 'production' } : {}), ...extra },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -97,6 +97,12 @@ async function start(siteUrl = '', extra = {}) {
     await delay(100);
   }
   throw new Error(`Standalone failed: ${logs}`);
+}
+async function sitemapAll(base) {
+  const index = await html(base, '/sitemap.xml');
+  let out = index;
+  for (const match of index.matchAll(/<loc>([^<]+)<\/loc>/g)) out += await html(base, new URL(match[1]).pathname);
+  return out;
 }
 async function html(base, path, status = 200) {
   const response = await fetch(base + path);
@@ -146,11 +152,18 @@ try {
   assert.match(prodEvent, /name="robots" content="index, follow"/);
   assert.match(prodEvent, new RegExp(`rel="canonical" href="${base}/events/1"`));
   assert.match(prodEvent, /<title>Встреча предпринимателей/);
-  assert.match(await html(base, '/sitemap.xml'), new RegExp(`<loc>${base}/events/1</loc>`));
+  assert.match(await sitemapAll(base), new RegExp(`<loc>${base}/events/1</loc>`));
   // Filtered catalog stays noindex even in production.
   const filteredCatalog = await html(base, '/events?category=meetings');
   assert.match(filteredCatalog, /name="robots" content="noindex, follow"/);
-  assert.match(filteredCatalog, new RegExp(`rel="canonical" href="${base}/events"`));
+  assert.match(filteredCatalog, new RegExp(`rel="canonical" href="${base}/events\\?category=meetings"`));
+  // Tracking parameters are ignored, page=1 is the catalog itself, invalid or unknown parameters are a real 404 without canonical.
+  const tracked = await html(base, '/events?utm_source=x&page=2');
+  assert.match(tracked, new RegExp(`rel="canonical" href="${base}/events\\?page=2"`));
+  assert.match(await html(base, '/events?page=1'), new RegExp(`rel="canonical" href="${base}/events"`));
+  for (const bad of ['/events?page=abc', '/events?page=0', '/events?foo=1', '/events?date=yesterday']) {
+    assert.doesNotMatch(await html(base, bad, 404), /rel="canonical"/, bad);
+  }
   // Plain pagination is indexable with a self canonical; pages beyond the last one are a real 404.
   const catalogPage2 = await html(base, '/events?page=2');
   assert.match(catalogPage2, /name="robots" content="index, follow"/);
@@ -180,7 +193,8 @@ try {
   }
   assert.match(await html(base, '/events?category=empty'), /Мероприятий пока нет/);
   const before = requests.length;
-  assert.match(await html(base, '/events?date=bad'), /Укажите существующую дату/);
+  // Invalid parameters are a real 404 and never reach the API.
+  assert.match(await html(base, '/events?date=bad', 404), /Страница не найдена/);
   assert.equal(requests.length, before);
   const detail = await html(base, '/events/1');
   assert.match(detail, /Тестовый клуб/);
@@ -212,7 +226,8 @@ try {
       if (path === '/events/1') {
         const json = rendered.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
         assert.ok(json);
-        assert.equal(JSON.parse(json[1]).endDate, end ? new Date(end).toISOString() : undefined);
+        const gotEnd = JSON.parse(json[1]).endDate;
+        assert.equal(gotEnd === undefined ? undefined : new Date(gotEnd).toISOString(), end ? new Date(end).toISOString() : undefined);
       }
     }
   }
@@ -267,7 +282,7 @@ try {
   assert.match(xss, /href="https:\/\/example.test\/x"[^>]*rel="noopener noreferrer nofollow"/);
   assert.ok(!xss.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1].includes('<'));
   for (const slug of ['draft-one', 'missing', 'Bad_Slug', '..%2Fx']) await html(base, `/blog/${slug}`, 404);
-  const blogMap = await html(base, '/sitemap.xml');
+  const blogMap = await sitemapAll(base);
   assert.match(blogMap, /<loc>[^<]*\/blog<\/loc>/);
   assert.match(blogMap, /\/blog\/stat-14<\/loc>/);
   assert.doesNotMatch(blogMap, /draft-one/);
@@ -284,8 +299,8 @@ try {
   const json = unsafe.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
   assert.ok(json);
   assert.ok(!json[1].includes('<'));
-  assert.match(JSON.parse(json[1]).startDate, /Z$/);
-  const sitemap = await html(base, '/sitemap.xml');
+  assert.match(JSON.parse(json[1]).startDate, /\+07:00$/);
+  const sitemap = await sitemapAll(base);
   assert.match(sitemap, /\/events\/196<\/loc>/);
   assert.doesNotMatch(sitemap, /\/events\/(4|5)<\/loc>/);
   assert.match(sitemap, /\/events\/2<\/loc>/);
@@ -295,22 +310,26 @@ try {
     const current = await html(base, '/events/1');
     assert.match(current, new RegExp(status === 'cancelled' ? 'отменено' : 'перенесено'));
     assert.doesNotMatch(current, /class="button registration"/);
-    assert.match(await html(base, '/sitemap.xml'), /\/events\/1<\/loc>/);
+    assert.match(await sitemapAll(base), /\/events\/1<\/loc>/);
   }
   for (const status of ['draft', 'archived']) {
     events = events.map(event => event.id === 1 ? { ...event, publication_status: status } : event);
     await html(base, '/events/1', 404);
-    assert.doesNotMatch(await html(base, '/sitemap.xml'), /\/events\/1<\/loc>/);
+    assert.doesNotMatch(await sitemapAll(base), /\/events\/1<\/loc>/);
   }
   events = fixtureEvents();
   unavailable = true;
   assert.match(await html(base, '/'), /Сервис временно недоступен/);
-  assert.match(await html(base, '/events'), /Сервис временно недоступен/);
-  assert.match(await html(base, '/events/1'), /Сервис временно недоступен/);
-  assert.match(await html(base, '/blog'), /Сервис временно недоступен/);
-  assert.match(await html(base, '/blog/stat-1'), /Сервис временно недоступен/);
+  await html(base, '/events', 500);
+  await html(base, '/events/1', 500);
+  await html(base, '/blog', 500);
+  await html(base, '/blog/stat-1', 500);
   await html(base, '/sitemap.xml', 503);
+  await html(base, '/sitemaps/events-1.xml', 503);
+  await html(base, '/sitemaps/articles-1.xml', 503);
   unavailable = false;
+  await html(base, '/sitemaps/events-9.xml', 404);
+  await html(base, '/sitemaps/evil.xml', 404);
   assert.match(await html(base, '/events/1'), /Встреча предпринимателей/);
   assert.ok(requests.every(url => !url.pathname.startsWith('/admin')));
   for (const file of await readdir('.next/static', { recursive: true })) {

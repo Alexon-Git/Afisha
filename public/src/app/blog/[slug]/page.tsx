@@ -29,8 +29,7 @@ export async function generateMetadata({ params }: Props) {
 export default async function ArticlePage({ params }: Props) {
   let article;
   try { article = await load((await params).slug); } catch (error) {
-    if (!(error instanceof ApiUnavailableError)) throw error;
-    return <main id="main" className="shell main"><h1>Статья</h1><ApiError /></main>;
+    throw error;
   }
   const published = blogDate(article.published_at);
   const updated = blogDate(article.updated_at);

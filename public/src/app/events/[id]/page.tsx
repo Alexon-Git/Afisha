@@ -39,8 +39,7 @@ export default async function EventPage({ params }: Props) {
   // Missing/hidden events are resolved before rendering or streaming any body.
   let event;
   try { event = await load((await params).id); } catch (error) {
-    if (!(error instanceof ApiUnavailableError)) throw error;
-    return <main id="main" className="shell main"><h1>Мероприятие</h1><ApiError /></main>;
+    throw error;
   }
   const url = externalUrl(event.event_url);
   const source = externalUrl(event.source);

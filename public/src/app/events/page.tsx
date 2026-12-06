@@ -1,6 +1,6 @@
 import { notFound, unstable_rethrow } from 'next/navigation';
 import { getCategories, getPublishedEvents } from '../../api/server';
-import { catalogLink, catalogQuery, type Search } from '../../domain/catalog';
+import { catalogLink, catalogQuery, catalogSeo, cleanSearch, type Search } from '../../domain/catalog';
 import { pageMetadata } from '../../domain/seo';
 import { EventGrid, ApiError, DateNote } from '../../components/Events';
 import { Filters } from '../../components/Filters';
@@ -8,18 +8,16 @@ import { DateScroller } from '../../components/DateScroller';
 
 export const dynamic = 'force-dynamic';
 export async function generateMetadata({ searchParams }: { searchParams: Promise<Search> }) {
-  const search = await searchParams;
-  const { page, error } = catalogQuery(search);
-  // Plain pagination (?page=N) is indexable with a self canonical; any filter or invalid parameter is noindex,follow with canonical to the catalog.
-  const plain = !error && Object.keys(search).every(key => key === 'page' || !search[key]);
-  const path = plain && page > 1 ? `/events?page=${page}` : '/events';
-  return pageMetadata(page > 1 && plain ? `Каталог деловых мероприятий, страница ${page} — Бизнес Афиша` : 'Каталог деловых мероприятий — Бизнес Афиша',
-    'Встречи, конференции и деловые события Новосибирска. Выберите даты и категорию.', path, plain, true);
+  const seo = catalogSeo(await searchParams);
+  // Invalid parameters render a real 404, so no metadata (and no canonical) is produced for them.
+  if (!seo.valid) notFound();
+  return pageMetadata(seo.index && seo.page > 1 ? `Каталог деловых мероприятий, страница ${seo.page} — Бизнес Афиша` : 'Каталог деловых мероприятий — Бизнес Афиша',
+    'Встречи, конференции и деловые события Новосибирска. Выберите даты и категорию.', seo.path, seo.index, true);
 }
 
 export default async function Catalog({ searchParams }: { searchParams: Promise<Search> }) {
-  const { filters, page, error } = catalogQuery(await searchParams);
-  if (error) return <main id="main" className="shell main"><h1>Проверьте ссылку</h1><p role="alert">{error}</p><a href="/events">Открыть каталог</a></main>;
+  const { filters, page, error } = catalogQuery(cleanSearch(await searchParams));
+  if (error) notFound();
   try {
     const [result, categories] = await Promise.all([getPublishedEvents(page, 12, filters), getCategories()]);
     // A page beyond the last one does not exist: real 404 instead of an indexable empty 200.
@@ -39,7 +37,8 @@ export default async function Catalog({ searchParams }: { searchParams: Promise<
       </nav>}
     </main>;
   } catch (error) {
+    // Main content unavailable: a real 5xx (temporary for crawlers) instead of an indexable 200 with an error block.
     unstable_rethrow(error);
-    return <main id="main" className="shell main"><h1>Каталог мероприятий</h1><ApiError /></main>;
+    throw error;
   }
 }

@@ -106,6 +106,6 @@ test('JSON-LD endDate is explicit and optional, never synthesized', () => {
     const event = { ...fixture, datetime: '2026-11-26T03:00:00Z' };
     assert.equal(JSON.parse(eventJsonLd(event)!).endDate, undefined);
     assert.equal(JSON.parse(eventJsonLd({ ...event, end_at: null })!).endDate, undefined);
-    assert.equal(JSON.parse(eventJsonLd({ ...event, end_at: '2026-11-28T18:00:00+07:00' })!).endDate, '2026-11-28T11:00:00.000Z');
+    assert.equal(JSON.parse(eventJsonLd({ ...event, end_at: '2026-11-28T18:00:00+07:00' })!).endDate, '2026-11-28T18:00:00+07:00');
   } finally { delete process.env.SITE_URL; }
 });

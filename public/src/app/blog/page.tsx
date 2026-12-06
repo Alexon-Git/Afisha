@@ -43,8 +43,7 @@ export default async function BlogPage({ searchParams }: Props) {
           <span>Страница {page} из {result.total_pages}</span>
           {page < result.total_pages && <a href={href(page + 1, category)} rel="next">Вперёд →</a>}</nav>}</>;
   } catch (error) {
-    if (!(error instanceof ApiUnavailableError)) throw error;
-    body = <ApiError />;
+    throw error;
   }
   return <main id="main" className="shell main">
     <section className="hero compact"><p className="eyebrow">Бизнес Афиша</p><h1>Блог для предпринимателей</h1>
