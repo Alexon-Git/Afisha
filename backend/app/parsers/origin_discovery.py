@@ -1,5 +1,5 @@
 """Find organizer links on aggregator cards; never import their editorial text."""
-from urllib.parse import urlparse
+from urllib.parse import parse_qsl, urlencode, urlparse, urlunparse
 
 from bs4 import BeautifulSoup
 
@@ -25,6 +25,9 @@ def discover_primary_links(html: str, aggregator: str) -> list[str]:
             continue
         if any(host == excluded or host.endswith("." + excluded) for excluded in EXCLUDED):
             continue
-        if url not in found:
-            found.append(url)
+        query = urlencode([(key, value) for key, value in parse_qsl(parsed.query)
+                           if not key.lower().startswith("utm_") and key.lower() != "from"])
+        clean = urlunparse(parsed._replace(query=query, fragment=""))
+        if clean not in found:
+            found.append(clean)
     return found

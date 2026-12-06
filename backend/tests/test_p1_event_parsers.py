@@ -10,6 +10,7 @@ from app.services.event_import_service import EventImportService
 
 from app.parsers.infopro54 import Infopro54Parser
 from app.parsers.origin_discovery import discover_primary_links
+from app.parsers.p1_aggregators import ExpoAfishaParser, DeloMbaParser
 
 
 def test_infopro_calendar_uses_facts_and_local_time():
@@ -35,6 +36,29 @@ def test_discovery_only_explicit_primary_links():
     <a href="http://example.org/">Сайт мероприятия</a>
     <a href="https://mbnso.ru/forum/">Зарегистрироваться</a>'''
     assert discover_primary_links(html, "delo.mba") == ["https://mbnso.ru/forum/"]
+
+
+def test_aggregator_cards_only_expose_facts_and_primary_link():
+    expo = ExpoAfishaParser()
+    url = "https://expoafisha.ru/events/forum/"
+    html = '''<script type="application/ld+json">{"@type":"Event","name":"Форум бизнеса",
+      "startDate":"2027-03-08","description":"Protected editorial copy",
+      "location":{"name":"Экспоцентр"},"organizer":{"name":"Организатор"}}</script>
+      <a href="https://organizer.ru/register?utm_source=expoafisha.ru&ticket=1">Зарегистрироваться</a>'''
+    event = expo.parse_detail(html, url)
+    assert event.title == "Форум бизнеса"
+    assert event.start_at is None
+    assert event.date_label.startswith("2027-03-08")
+    assert event.event_date == "2027-03-08"
+    assert event.description is None
+    assert event.event_url == "https://organizer.ru/register?ticket=1"
+    assert event.source_url == url
+
+    delo = DeloMbaParser()
+    detail = html.replace('"@type":"Event"', '"@type":"BusinessEvent"')
+    assert delo.parse_detail(detail, "https://delo.mba/event/forum/") is not None
+    assert delo.parse_detail(detail.replace("Зарегистрироваться", "Карта"),
+                             "https://delo.mba/event/forum/") is None
 
 
 def test_infopro_event_creates_one_moderated_draft():
@@ -64,3 +88,20 @@ def test_date_only_card_does_not_create_event_or_organizer():
         assert asyncio.run(service.create_events_from_import([item], user_id=1)) == []
         assert db.scalar(select(Event)) is None
         assert db.scalar(select(Organizer)) is None
+
+
+def test_editor_confirmed_time_creates_aggregator_draft():
+    engine = create_engine("sqlite:///:memory:")
+    Base.metadata.create_all(engine)
+    card = ExpoAfishaParser().parse_detail('''<script type="application/ld+json">
+      {"@type":"Event","name":"Деловой форум","startDate":"2027-03-08"}</script>''',
+      "https://expoafisha.ru/events/forum/").to_dict()
+    assert card["start_at"] is None
+    card["start_at"] = card["event_date"] + "T10:30:00+07:00"
+    with Session(engine) as db:
+        created = asyncio.run(EventImportService(db).create_events_from_import([card], user_id=1))
+        assert len(created) == 1
+        event = db.scalar(select(Event))
+        assert event.datetime.hour == 3 and event.datetime.minute == 30
+        assert event.publication_status.value == "draft"
+        assert event.source == card["event_url"]

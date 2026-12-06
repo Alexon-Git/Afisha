@@ -21,6 +21,7 @@ class ParsedEvent:
     image_url: Optional[str]
     event_url: Optional[str]
     date_label: Optional[str] = None
+    event_date: Optional[str] = None  # ISO local date, time confirmed by editor
 
     def to_dict(self):
         """Convert to dictionary for API response."""
@@ -38,6 +39,7 @@ class ParsedEvent:
             'image_url': self.image_url,
             'event_url': self.event_url,
             'date_label': self.date_label,
+            'event_date': self.event_date,
         }
 
 
