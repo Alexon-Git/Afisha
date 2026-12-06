@@ -120,35 +120,17 @@ class EventImportService:
             if self._source_exists(parsed_event.event_url):
                 return True
 
-        # Check by title and date similarity
-        if parsed_event.title and parsed_event.start_at:
-            # Normalize title for comparison
-            normalized_title = self._normalize_title(parsed_event.title)
-
-            # Find events with similar title
-            similar_events = self.db.scalars(
-                select(Event).where(
-                    func.lower(Event.title).contains(normalized_title[:50].lower())
-                )
-            ).all()
-
-            # Check if any have similar date (within 24 hours)
-            for event in similar_events:
-                if event.datetime:
-                    # Convert both to timezone-aware UTC for comparison
-                    parsed_start = parsed_event.start_at
-                    if parsed_start.utcoffset() is None:
-                        continue  # never guess a zone for the time comparison
-
-                    event_start = event.datetime
-                    if event_start.tzinfo is None:
-                        event_start = event_start.replace(tzinfo=timezone.utc)
-
-                    time_diff = abs((parsed_start - event_start).total_seconds())
-
-                    # If within 24 hours and similar title, consider duplicate
-                    if time_diff < 86400:  # 24 hours in seconds
-                        return True
+        # Same normalized title within 24h. Equality, not substring: a short title must not
+        # swallow a longer, different event; an aware start is required (no zone guessing).
+        start = parsed_event.start_at
+        if parsed_event.title and start and start.utcoffset() is not None:
+            wanted = self._normalize_title(parsed_event.title)
+            nearby = self.db.scalars(select(Event).where(
+                Event.datetime >= start - timedelta(hours=24),
+                Event.datetime <= start + timedelta(hours=24),
+            )).all()
+            if any(self._normalize_title(existing.title) == wanted for existing in nearby):
+                return True
 
         return False
 
