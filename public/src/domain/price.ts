@@ -21,6 +21,40 @@ function decimal(value?: string | null): { text: string; key: string } | null {
   };
 }
 
+function plain(value?: string | null): string | null {
+  if (!decimal(value)) return null;
+  const [raw, fraction = ''] = value!.split('.');
+  const integer = raw.replace(/^0+(?=\d)/, '');
+  const digits = fraction.replace(/0+$/, '');
+  return digits ? `${integer}.${digits}` : integer;
+}
+
+/** schema.org offer built only from reliable price data, mirroring formatEventPrice; null when the price is unknown. */
+export function eventOffer(event: Pricing, url?: string | null): Record<string, unknown> | null {
+  const link = url ? { url } : {};
+  if (event.price_kind === undefined) {
+    const value = event.price;
+    if (value === 0) return { '@type': 'Offer', price: '0', ...link };
+    if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) return null;
+    return { '@type': 'Offer', price: String(value), priceCurrency: 'RUB', ...link };
+  }
+  const { price_kind: kind, currency } = event;
+  if (kind === 'free') return event.price_amount == null && event.price_max == null && currency == null ? { '@type': 'Offer', price: '0', ...link } : null;
+  if (kind === 'unknown' || kind === 'by_request') return null;
+  const low = plain(event.price_amount);
+  if (!low || !currency || !currencies.has(currency)) return null;
+  const high = plain(event.price_max);
+  if (kind === 'range') {
+    const a = decimal(event.price_amount), b = decimal(event.price_max);
+    if (!high || !a || !b || b.key < a.key) return null;
+    return { '@type': 'AggregateOffer', lowPrice: low, highPrice: high, priceCurrency: currency, ...link };
+  }
+  if (event.price_max != null) return null;
+  if (kind === 'fixed') return { '@type': 'Offer', price: low, priceCurrency: currency, ...link };
+  if (kind === 'from') return { '@type': 'AggregateOffer', lowPrice: low, priceCurrency: currency, ...link };
+  return null;
+}
+
 /** Format decimal strings without ever converting monetary values to Number. */
 export function formatEventPrice(input: Pricing | number | null): string {
   const event: Pricing = typeof input === 'object' && input !== null ? input : { price: input };

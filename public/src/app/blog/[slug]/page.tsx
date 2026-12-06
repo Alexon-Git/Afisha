@@ -3,7 +3,7 @@ import { notFound } from 'next/navigation';
 import { getPublishedArticle } from '../../../api/server';
 import { ApiNotFoundError, ApiUnavailableError } from '../../../api/http';
 import { articleJsonLd, articleMetadata, blogDate, blogSlug } from '../../../domain/blog';
-import { pageMetadata } from '../../../domain/seo';
+import { breadcrumbJsonLd, pageMetadata } from '../../../domain/seo';
 import { imagePath } from '../../../domain/safety';
 import { Markdown } from '../../../components/Markdown';
 import { ApiError } from '../../../components/Events';
@@ -36,6 +36,7 @@ export default async function ArticlePage({ params }: Props) {
   const updated = blogDate(article.updated_at);
   const cover = imagePath(article.cover_image_url);
   const json = articleJsonLd(article);
+  const crumbs = breadcrumbJsonLd([{ name: 'Главная', path: '/' }, { name: 'Блог', path: '/blog' }, { name: article.title, path: `/blog/${article.slug}` }]);
   return <main id="main" className="shell main"><article className="article-page">
     <nav className="breadcrumbs" aria-label="Хлебные крошки"><a href="/">Главная</a> / <a href="/blog">Блог</a> / <span aria-current="page">{article.title}</span></nav>
     {article.category && <CategoryBadge>{article.category}</CategoryBadge>}
@@ -48,5 +49,6 @@ export default async function ArticlePage({ params }: Props) {
     <aside className="article-links" aria-label="Афиша"><p>Найдите подходящую встречу в афише:</p>
       <p><a href="/events">Все мероприятия</a> · <a href="/events?date=weekend">Выходные</a> · <a href="/blog">Другие статьи</a></p></aside>
     {json && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: json }} />}
+    {crumbs && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: crumbs }} />}
   </article></main>;
 }

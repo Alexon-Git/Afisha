@@ -1,4 +1,5 @@
 import { getArticleCategories, getPublishedArticles } from '../../api/server';
+import { notFound } from 'next/navigation';
 import { ApiUnavailableError } from '../../api/http';
 import { blogDate, blogListMetadata, pageNumber } from '../../domain/blog';
 import { getAdSlot } from '../../domain/adSlots';
@@ -28,6 +29,7 @@ export default async function BlogPage({ searchParams }: Props) {
   try {
     const [result, cats] = await Promise.all([getPublishedArticles(page, PER_PAGE, category), getArticleCategories().catch(() => [])]);
     categories = cats;
+    if (page > Math.max(1, result.total_pages)) notFound();
     const preview = process.env.AD_PREVIEW === 'true';
     const cards = result.items.map(a => <ArticleCard key={a.slug} href={`/blog/${a.slug}`} title={a.title} excerpt={a.excerpt || ''}
       tag={a.category || undefined} image={imagePath(a.cover_image_url)} date={blogDate(a.published_at)} />);

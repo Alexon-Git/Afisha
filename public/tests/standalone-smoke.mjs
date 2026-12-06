@@ -148,7 +148,16 @@ try {
   assert.match(prodEvent, /<title>Встреча предпринимателей/);
   assert.match(await html(base, '/sitemap.xml'), new RegExp(`<loc>${base}/events/1</loc>`));
   // Filtered catalog stays noindex even in production.
-  assert.match(await html(base, '/events?category=meetings'), /name="robots" content="noindex, nofollow"/);
+  const filteredCatalog = await html(base, '/events?category=meetings');
+  assert.match(filteredCatalog, /name="robots" content="noindex, follow"/);
+  assert.match(filteredCatalog, new RegExp(`rel="canonical" href="${base}/events"`));
+  // Plain pagination is indexable with a self canonical; pages beyond the last one are a real 404.
+  const catalogPage2 = await html(base, '/events?page=2');
+  assert.match(catalogPage2, /name="robots" content="index, follow"/);
+  assert.match(catalogPage2, new RegExp(`rel="canonical" href="${base}/events\\?page=2"`));
+  await html(base, '/events?page=99999', 404);
+  await html(base, '/blog?page=99999', 404);
+  assert.match(await html(base, '/'), /"@type":"WebSite"/);
   const home = await html(base, '/');
   assert.match(home, /Встреча предпринимателей/);
   assert.doesNotMatch(home, /Скрытый черновик|Скрытый архив/);
@@ -233,10 +242,12 @@ try {
   assert.match(blog, /category=guides/);
   assert.doesNotMatch(blog, /class="ad-slot/, 'ad hidden when unconfigured in production');
   const page2 = await html(base, '/blog?page=2');
-  assert.match(page2, /name="robots" content="noindex, nofollow"/);
+  assert.match(page2, /name="robots" content="index, follow"/);
+  assert.match(page2, new RegExp(`rel="canonical" href="${base}/blog\\?page=2"`));
   assert.match(await html(base, '/blog?page=abc'), /Страница 1 из 2/);
   const filtered = await html(base, '/blog?category=news');
-  assert.match(filtered, /name="robots" content="noindex, nofollow"/);
+  assert.match(filtered, /name="robots" content="noindex, follow"/);
+  assert.match(filtered, new RegExp(`rel="canonical" href="${base}/blog"`));
   assert.ok(requests.some(url => url.pathname === '/articles/' && url.searchParams.get('category') === 'news'));
   const one = await html(base, '/blog/stat-1');
   assert.equal((one.match(/<h1[ >]/g) || []).length, 1);
