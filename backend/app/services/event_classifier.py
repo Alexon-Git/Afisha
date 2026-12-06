@@ -86,4 +86,9 @@ def resolve_category_id(db, slug: Optional[str]) -> Optional[int]:
         return None
     from sqlalchemy import select
     from ..models.category import Category
-    return db.scalar(select(Category.id).where(Category.slug == slug, Category.is_active.is_(True)))
+    # Stored slugs may use '_' (e.g. business_meetings) or '-'; accept both, exact spelling first.
+    variants = [slug, slug.replace('-', '_')]
+    found = db.execute(select(Category.slug, Category.id).where(
+        Category.slug.in_(variants), Category.is_active.is_(True))).all()
+    by_slug = {row[0]: row[1] for row in found}
+    return next((by_slug[v] for v in variants if v in by_slug), None)
