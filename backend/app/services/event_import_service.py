@@ -1,16 +1,20 @@
 """Service for importing events from external sources."""
+import logging
 from typing import List, Dict, Any
 from datetime import datetime, timezone, timedelta
 from sqlalchemy.orm import Session
 from sqlalchemy import select, func
 
 from ..models import Event, Organizer
+from ..utils.event_time import as_utc
 from ..parsers.base import ParsedEvent
 from ..parsers.bizafisha import BizafishaParser
 from ..parsers.wize import WizeParser
 from ..parsers.charisma import CharismaParser
 from ..parsers.infopro54 import Infopro54Parser
 from ..parsers.p1_aggregators import ExpoAfishaParser, DeloMbaParser
+
+logger = logging.getLogger(__name__)
 
 
 class EventImportService:
@@ -95,8 +99,8 @@ class EventImportService:
                 if event.datetime:
                     # Convert both to timezone-aware UTC for comparison
                     parsed_start = parsed_event.start_at
-                    if parsed_start.tzinfo is None:
-                        parsed_start = parsed_start.replace(tzinfo=timezone.utc)
+                    if parsed_start.utcoffset() is None:
+                        continue  # never guess a zone for the time comparison
 
                     event_start = event.datetime
                     if event_start.tzinfo is None:
@@ -125,84 +129,126 @@ class EventImportService:
         event_data_list: List[Dict[str, Any]],
         user_id: int
     ) -> List[Event]:
-        """Create events from imported data."""
-        created_events = []
+        """Create events from imported data (compat wrapper: created events only)."""
+        created, _ = await self.create_events_with_report(event_data_list, user_id)
+        return created
+
+    @staticmethod
+    def _parse_instant(value: Any, field: str):
+        """Return (aware datetime, None) or (None, (code, reason)); never assumes a zone."""
+        label = 'начала' if field == 'start_at' else 'окончания'
+        if not value:
+            return None, (f'missing_{field}', 'Не указано точное время начала: подтвердите дату и время у организатора'
+                          if field == 'start_at' else None)
+        try:
+            parsed = datetime.fromisoformat(value) if isinstance(value, str) else None
+        except ValueError:
+            parsed = None
+        if parsed is None:
+            return None, (f'invalid_{field}', f'Некорректный формат времени {label}: ожидается ISO 8601 со смещением, например 2026-12-08T10:00:00+07:00')
+        if parsed.utcoffset() is None:
+            return None, (f'{field}_no_timezone', f'У времени {label} нет часового пояса; пояс не подставляется автоматически, укажите смещение, например +07:00')
+        try:
+            return as_utc(parsed), None
+        except ValueError:
+            return None, (f'invalid_{field}', f'Время {label} вне допустимого диапазона')
+
+    async def create_events_with_report(
+        self,
+        event_data_list: List[Dict[str, Any]],
+        user_id: int
+    ):
+        """Create valid events; report every skipped card with a code and a human reason."""
+        created_events: List[Event] = []
+        skipped: List[Dict[str, Any]] = []
         submitted_urls = set()
         submitted_titles = set()
 
-        for event_data in event_data_list:
-            try:
-                # The browser can submit stale or repeated cards; check again at creation.
-                source_url = event_data.get('event_url') or event_data.get('source_url')
-                if source_url and (source_url in submitted_urls or self.db.scalar(select(Event.id).where(Event.source == source_url).limit(1))):
-                    continue
-                # Parse datetime from ISO string
-                start_at = None
-                if event_data.get('start_at'):
-                    start_at = datetime.fromisoformat(event_data['start_at'])
-                    # Ensure timezone aware
-                    if start_at.tzinfo is None:
-                        start_at = start_at.replace(tzinfo=timezone.utc)
-                title_key = (self._normalize_title(event_data['title']),
-                             start_at.astimezone(timezone.utc).date() if start_at else None)
-                if title_key in submitted_titles:
-                    continue
-                if not start_at:
-                    continue  # Event.datetime is mandatory; editor must supply exact time.
-                if start_at:
-                    nearby = self.db.scalars(select(Event).where(
-                        Event.datetime >= start_at - timedelta(hours=24),
-                        Event.datetime <= start_at + timedelta(hours=24),
-                    )).all()
-                    if any(self._normalize_title(existing.title) == title_key[0]
-                           for existing in nearby):
-                        continue
+        def skip(index, data, code, reason):
+            skipped.append({
+                'index': index, 'title': data.get('title'),
+                'source_url': data.get('source_url'), 'event_url': data.get('event_url'),
+                'code': code, 'reason': reason,
+            })
 
-                organizer_id = None
-                if event_data.get('organizer_name'):
-                    organizer = self._find_or_create_organizer(event_data['organizer_name'])
-                    organizer_id = organizer.id
-
-                end_at = None
-                if event_data.get('end_at'):
-                    end_at = datetime.fromisoformat(event_data['end_at'])
-                    if end_at.tzinfo is None:
-                        end_at = end_at.replace(tzinfo=timezone.utc)
-
-                # Create event
-                event = Event(
-                    title=event_data['title'],
-                    description=event_data.get('description'),
-                    datetime=start_at,
-                    end_at=end_at,
-                    location=event_data.get('location') or 'Уточняется',
-                    organizer_id=organizer_id,
-                    price=event_data.get('price'),
-                    source=source_url,
-                    event_url=event_data.get('event_url'),
-                    publication_status='draft',  # Always draft for review
-                    event_status='scheduled',
-                    creator_id=user_id,
-                )
-
-                self.db.add(event)
-                created_events.append(event)
-                submitted_titles.add(title_key)
-                if source_url:
-                    submitted_urls.add(source_url)
-
-            except Exception as e:
-                print(f"Error creating event: {e}")
+        for index, data in enumerate(event_data_list):
+            title = (data.get('title') or '').strip()
+            if not title:
+                skip(index, data, 'missing_title', 'Не указано название мероприятия')
+                continue
+            source_url = data.get('event_url') or data.get('source_url')
+            if source_url and source_url in submitted_urls:
+                skip(index, data, 'duplicate_in_batch', 'Карточка с этим адресом уже есть в отправленном списке')
+                continue
+            if source_url and self.db.scalar(select(Event.id).where(Event.source == source_url).limit(1)):
+                skip(index, data, 'duplicate_source', 'Мероприятие с этим источником уже добавлено')
                 continue
 
-        # Commit all at once
+            start_at, error = self._parse_instant(data.get('start_at'), 'start_at')
+            if error:
+                skip(index, data, *error)
+                continue
+            end_at = None
+            if data.get('end_at'):
+                end_at, error = self._parse_instant(data.get('end_at'), 'end_at')
+                if error:
+                    skip(index, data, *error)
+                    continue
+                if end_at < start_at:
+                    skip(index, data, 'end_before_start', 'Время окончания раньше времени начала')
+                    continue
+
+            title_key = (self._normalize_title(title), start_at.date())
+            if title_key in submitted_titles:
+                skip(index, data, 'duplicate_in_batch', 'Мероприятие с таким названием и датой уже есть в отправленном списке')
+                continue
+            nearby = self.db.scalars(select(Event).where(
+                Event.datetime >= start_at - timedelta(hours=24),
+                Event.datetime <= start_at + timedelta(hours=24),
+            )).all()
+            if any(self._normalize_title(existing.title) == title_key[0] for existing in nearby):
+                skip(index, data, 'duplicate_title', 'Похожее мероприятие в эти сутки уже есть')
+                continue
+
+            try:
+                # Savepoint: a failure here also rolls back an organizer created for this card.
+                with self.db.begin_nested():
+                    organizer_id = None
+                    if data.get('organizer_name'):
+                        organizer_id = self._find_or_create_organizer(data['organizer_name']).id
+                    event = Event(
+                        title=title,
+                        description=data.get('description'),
+                        datetime=start_at,
+                        end_at=end_at,
+                        location=data.get('location') or 'Уточняется',
+                        organizer_id=organizer_id,
+                        price=data.get('price'),
+                        source=source_url,
+                        event_url=data.get('event_url'),
+                        publication_status='draft',  # Always draft for review
+                        event_status='scheduled',
+                        creator_id=user_id,
+                    )
+                    self.db.add(event)
+                    self.db.flush()
+            except Exception as exc:
+                logger.warning('Import card %r was not saved: %s', title, exc)
+                skip(index, data, 'save_failed', 'Не удалось сохранить карточку; проверьте данные и повторите')
+                continue
+
+            created_events.append(event)
+            submitted_titles.add(title_key)
+            if source_url:
+                submitted_urls.add(source_url)
+
         try:
             self.db.commit()
-        except Exception as e:
+        except Exception:
             self.db.rollback()
             raise
 
-        return created_events
+        return created_events, skipped
 
     def _find_or_create_organizer(self, name: str) -> Organizer:
         """Find existing organizer or create new one."""

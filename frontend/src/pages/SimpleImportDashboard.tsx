@@ -23,12 +23,22 @@ interface ImportedEvent {
   event_date?: string | null;
 }
 
+interface SkippedCard {
+  index: number;
+  title: string | null;
+  source_url: string | null;
+  event_url: string | null;
+  code: string;
+  reason: string;
+}
+
 export default function SimpleImportDashboard() {
   const [sources, setSources] = useState<ImportSource[]>([]);
   const [events, setEvents] = useState<ImportedEvent[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
+  const [skipped, setSkipped] = useState<SkippedCard[]>([]);
   const [reviewedDates, setReviewedDates] = useState<Record<string, { date: string; time: string }>>({});
   const navigate = useNavigate();
 
@@ -61,6 +71,7 @@ export default function SimpleImportDashboard() {
     setError('');
     setSuccess('');
     setEvents([]);
+    setSkipped([]);
     setReviewedDates({});
 
     try {
@@ -106,6 +117,7 @@ export default function SimpleImportDashboard() {
     setLoading(true);
     setError('');
     setSuccess('');
+    setSkipped([]);
 
     try {
       const token = localStorage.getItem('access_token');
@@ -126,8 +138,10 @@ export default function SimpleImportDashboard() {
       const createdUrls = new Set<string>(data.created_source_urls || []);
       setEvents(current => current.filter(event => !createdUrls.has(event.event_url || event.source_url)));
       setSuccess(`Создано ${data.created_count} мероприятий как черновики`);
+      const skippedCards: SkippedCard[] = Array.isArray(data.skipped) ? data.skipped : [];
+      setSkipped(skippedCards);
       if (data.skipped_count) {
-        setError(`Не добавлено ${data.skipped_count} мероприятий. Для создания черновика нужна точная дата и время; также могли быть пропущены дубли.`);
+        setError(`Не добавлено мероприятий: ${data.skipped_count}. Карточки остались в списке; причины указаны ниже.`);
       }
 
       // Redirect to events list after a delay
@@ -226,6 +240,15 @@ export default function SimpleImportDashboard() {
       {error && (
         <div className="bg-red-50 border border-red-200 text-red-700 px-4 py-3 rounded-lg mb-6" role="alert">
           <p>{error}</p>
+          {skipped.length > 0 && (
+            <ul className="mt-2 list-disc pl-5 text-sm">
+              {skipped.map(item => (
+                <li key={`${item.index}-${item.code}`}>
+                  <span className="font-medium">{item.title || 'Без названия'}</span>: {item.reason}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
       )}
 

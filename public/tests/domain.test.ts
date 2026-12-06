@@ -82,7 +82,8 @@ test('JSON-LD omits naive dates and escapes editorial script payloads', () => {
     assert.ok(result);
     assert.ok(!result.includes('<'));
     assert.equal(JSON.parse(result).eventStatus, 'https://schema.org/EventCancelled');
-    assert.equal(JSON.parse(result).offers, undefined);
+    assert.equal(JSON.parse(result).offers['@type'], 'Offer');
+    assert.equal(JSON.parse(result).offers.price, '1500');
     assert.equal(eventJsonLd({ ...fixture, publication_status: 'draft' }), null);
   } finally { if (original === undefined) delete process.env.SITE_URL; else process.env.SITE_URL = original; }
 });
@@ -105,6 +106,6 @@ test('JSON-LD endDate is explicit and optional, never synthesized', () => {
     const event = { ...fixture, datetime: '2026-11-26T03:00:00Z' };
     assert.equal(JSON.parse(eventJsonLd(event)!).endDate, undefined);
     assert.equal(JSON.parse(eventJsonLd({ ...event, end_at: null })!).endDate, undefined);
-    assert.equal(JSON.parse(eventJsonLd({ ...event, end_at: '2026-11-28T18:00:00+07:00' })!).endDate, '2026-11-28T11:00:00.000Z');
+    assert.equal(JSON.parse(eventJsonLd({ ...event, end_at: '2026-11-28T18:00:00+07:00' })!).endDate, '2026-11-28T18:00:00+07:00');
   } finally { delete process.env.SITE_URL; }
 });

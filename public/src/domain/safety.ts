@@ -25,3 +25,39 @@ export function siteOrigin(value = process.env.SITE_URL): string | null {
   if (url.protocol !== 'https:' || !url.hostname.includes('.') || url.hostname.endsWith('.invalid')) return null;
   return url.origin;
 }
+
+/**
+ * Single source of truth for indexing. Only a deployment that explicitly opts in with
+ * SITE_INDEXING=production, has a valid HTTPS SITE_URL, is not marked SITE_NOINDEX=1 and (on Vercel)
+ * runs in the production environment may be indexed. Everything else fails closed.
+ */
+export function indexingAllowed(): boolean {
+  if (!siteOrigin()) return false;
+  if (process.env.SITE_NOINDEX === '1') return false;
+  if (process.env.SITE_INDEXING !== 'production') return false;
+  const vercel = process.env.VERCEL_ENV;
+  return vercel === undefined || vercel === 'production';
+}
+
+/** robots.txt rules: crawl allowed only when indexing is explicitly allowed; otherwise disallow everything. */
+export function robotsRules(): { rules: { userAgent: string; allow?: string; disallow?: string }; sitemap?: string } {
+  const origin = siteOrigin();
+  return origin && indexingAllowed()
+    ? { rules: { userAgent: '*', allow: '/' }, sitemap: `${origin}/sitemap.xml` }
+    : { rules: { userAgent: '*', disallow: '/' } };
+}
+
+export const NOINDEX_HEADER = 'noindex, nofollow, noarchive';
+
+/** Service surfaces (admin SPA, API proxy, health) are never indexable, even in public production. */
+export function isServicePath(pathname: string): boolean {
+  return /^\/(admin|api|health)(\/|$)/.test(pathname);
+}
+
+/**
+ * Value for the runtime X-Robots-Tag response header, or null when indexing is allowed for this path.
+ * Service paths always get noindex. They are deliberately not Disallowed in robots.txt, so crawlers can read it.
+ */
+export function robotsTagHeader(pathname = '/'): string | null {
+  return indexingAllowed() && !isServicePath(pathname) ? null : NOINDEX_HEADER;
+}

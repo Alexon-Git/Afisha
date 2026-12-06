@@ -38,3 +38,21 @@ export function eventPeriod(value: string, endAt?: string | null) {
     : `${start.date}, ${start.time} — ${validEnd.date}, ${validEnd.time}`;
   return { ...start, label };
 }
+
+/**
+ * Same instant written with the real Asia/Novosibirsk offset for that moment (derived from tzdata, never a constant).
+ * Only used for aware instants: the moment of the event is never changed, only its notation.
+ */
+export function novosibirskIso(instant: Date): string | null {
+  if (!Number.isFinite(instant.getTime())) return null;
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Novosibirsk', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit',
+  }).formatToParts(instant);
+  const get = (name: string) => parts.find(part => part.type === name)?.value ?? '';
+  const wall = `${get('year')}-${get('month')}-${get('day')}T${get('hour')}:${get('minute')}:${get('second')}`;
+  const offsetMin = Math.round((Date.parse(`${wall}Z`) - Math.floor(instant.getTime() / 1000) * 1000) / 60000);
+  const sign = offsetMin < 0 ? '-' : '+';
+  const abs = Math.abs(offsetMin);
+  return `${wall}${sign}${String(Math.floor(abs / 60)).padStart(2, '0')}:${String(abs % 60).padStart(2, '0')}`;
+}

@@ -4,7 +4,7 @@ import { notFound } from 'next/navigation';
 import { getPublishedEvent } from '../../../api/server';
 import { ApiNotFoundError, ApiUnavailableError } from '../../../api/http';
 import { eventId } from '../../../domain/catalog';
-import { eventJsonLd, pageMetadata } from '../../../domain/seo';
+import { eventJsonLd, eventMetadata, pageMetadata } from '../../../domain/seo';
 import { externalUrl } from '../../../domain/safety';
 import { EventDate, Status, DateNote, ApiError } from '../../../components/Events';
 import { Poster } from '../../../components/Poster';
@@ -28,7 +28,7 @@ const load = cache(async (value: string) => {
 export async function generateMetadata({ params }: Props) {
   try {
     const event = await load((await params).id);
-    return pageMetadata(`${event.title} — Бизнес Афиша`, (event.description || `Деловое мероприятие. ${event.location}`).slice(0, 180), `/events/${event.id}`);
+    return eventMetadata(event);
   } catch (error) {
     if (!(error instanceof ApiUnavailableError)) throw error;
     return pageMetadata('Мероприятие временно недоступно', 'Попробуйте открыть страницу позже.', '/events', false);
@@ -39,8 +39,7 @@ export default async function EventPage({ params }: Props) {
   // Missing/hidden events are resolved before rendering or streaming any body.
   let event;
   try { event = await load((await params).id); } catch (error) {
-    if (!(error instanceof ApiUnavailableError)) throw error;
-    return <main id="main" className="shell main"><h1>Мероприятие</h1><ApiError /></main>;
+    throw error;
   }
   const url = externalUrl(event.event_url);
   const source = externalUrl(event.source);

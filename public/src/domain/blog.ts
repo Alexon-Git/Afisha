@@ -20,9 +20,10 @@ export function pageNumber(value: string | string[] | undefined): number {
 }
 
 export function blogListMetadata(page: number, category?: string): Metadata {
-  // Filtered and deeper pages are crawlable but not indexed; canonical points at the main list.
-  return pageMetadata('Блог для предпринимателей — Бизнес Афиша',
-    'Статьи о деловых мероприятиях, нетворкинге и развитии бизнеса.', '/blog', page === 1 && !category);
+  // Plain pagination is indexable with a self canonical; category-filtered lists are noindex,follow with canonical to the main list.
+  const deep = page > 1 && !category;
+  return pageMetadata(deep ? `Блог для предпринимателей, страница ${page} — Бизнес Афиша` : 'Блог для предпринимателей — Бизнес Афиша',
+    'Статьи о деловых мероприятиях, нетворкинге и развитии бизнеса.', deep ? `/blog?page=${page}` : '/blog', !category, true);
 }
 
 export function articleMetadata(article: Article): Metadata {
