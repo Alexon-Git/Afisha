@@ -33,6 +33,7 @@ class ImportedEventData(BaseModel):
     price: int | None = None
     image_url: str | None = None
     event_url: str | None = None
+    date_label: str | None = None
 
 
 class CreateEventsRequest(BaseModel):

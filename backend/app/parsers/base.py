@@ -20,6 +20,7 @@ class ParsedEvent:
     price: Optional[int]  # 0 for free, None for unknown
     image_url: Optional[str]
     event_url: Optional[str]
+    date_label: Optional[str] = None
 
     def to_dict(self):
         """Convert to dictionary for API response."""
@@ -36,6 +37,7 @@ class ParsedEvent:
             'price': self.price,
             'image_url': self.image_url,
             'event_url': self.event_url,
+            'date_label': self.date_label,
         }
 
 

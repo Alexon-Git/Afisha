@@ -8,6 +8,7 @@ from ..models import Event, Organizer
 from ..parsers.base import ParsedEvent
 from ..parsers.bizafisha import BizafishaParser
 from ..parsers.wize import WizeParser
+from ..parsers.charisma import CharismaParser
 
 
 class EventImportService:
@@ -18,6 +19,7 @@ class EventImportService:
         self.parsers = [
             BizafishaParser(),
             WizeParser(),
+            CharismaParser(),
         ]
 
     async def get_sources(self) -> List[Dict[str, str]]:
