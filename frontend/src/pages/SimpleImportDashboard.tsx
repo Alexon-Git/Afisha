@@ -23,6 +23,17 @@ interface ImportedEvent {
   event_date?: string | null;
 }
 
+interface SourceReport {
+  source: string;
+  url: string;
+  found: number;
+  new: number;
+  duplicates: number;
+  without_category: number;
+  error: string | null;
+  seconds?: number;
+}
+
 interface SkippedCard {
   index: number;
   title: string | null;
@@ -40,6 +51,7 @@ export default function SimpleImportDashboard() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [skipped, setSkipped] = useState<SkippedCard[]>([]);
+  const [reports, setReports] = useState<SourceReport[]>([]);
   const [reviewedDates, setReviewedDates] = useState<Record<string, { date: string; time: string }>>({});
   const navigate = useNavigate();
 
@@ -75,6 +87,7 @@ export default function SimpleImportDashboard() {
     setSuccess('');
     setEvents([]);
     setSkipped([]);
+    setReports([]);
     setReviewedDates({});
 
     try {
@@ -94,7 +107,16 @@ export default function SimpleImportDashboard() {
 
       const data = await response.json();
       setEvents(data.events);
-      setSuccess(`Найдено ${data.count} новых мероприятий`);
+      const sourceReports: SourceReport[] = Array.isArray(data.sources) ? data.sources : [];
+      setReports(sourceReports);
+      const failed = sourceReports.filter(r => r.error).length;
+      if (sourceReports.length > 0 && failed === sourceReports.length) {
+        setError('Ни один источник не ответил. Подробности ниже.');
+      } else {
+        const partial = failed > 0 ? ` Источников с ошибкой: ${failed} из ${sourceReports.length}.` : '';
+        const empty = data.count === 0 && failed === 0 ? ' Источники ответили, но новых событий нет.' : '';
+        setSuccess(`Найдено ${data.count} новых мероприятий.${partial}${empty}`);
+      }
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -275,6 +297,44 @@ export default function SimpleImportDashboard() {
       {success && (
         <div className="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg mb-6" role="status">
           <p>{success}</p>
+        </div>
+      )}
+
+      {reports.length > 0 && (
+        <div className="mb-6 overflow-x-auto rounded-lg border border-gray-200 bg-white">
+          <table className="min-w-full text-sm">
+            <caption className="px-4 py-2 text-left font-medium text-gray-900">Результат по источникам</caption>
+            <thead className="bg-gray-50 text-left text-gray-600">
+              <tr>
+                <th className="px-4 py-2">Источник</th>
+                <th className="px-4 py-2">Найдено</th>
+                <th className="px-4 py-2">Новых</th>
+                <th className="px-4 py-2">Дубликатов</th>
+                <th className="px-4 py-2">Без категории</th>
+                <th className="px-4 py-2">Время, с</th>
+                <th className="px-4 py-2">Статус</th>
+              </tr>
+            </thead>
+            <tbody>
+              {reports.map(r => (
+                <tr key={r.url} className="border-t border-gray-100">
+                  <td className="px-4 py-2 break-words">{r.source}</td>
+                  <td className="px-4 py-2">{r.found}</td>
+                  <td className="px-4 py-2">{r.new}</td>
+                  <td className="px-4 py-2">{r.duplicates}</td>
+                  <td className="px-4 py-2">{r.without_category}</td>
+                  <td className="px-4 py-2">{r.seconds ?? '—'}</td>
+                  <td className="px-4 py-2">
+                    {r.error
+                      ? <span className="text-red-700" role="alert">Ошибка: {r.error}</span>
+                      : r.found === 0
+                        ? <span className="text-amber-700">Пусто: событий не найдено</span>
+                        : <span className="text-green-700">ОК</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 
