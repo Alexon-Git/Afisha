@@ -73,3 +73,20 @@ test('submits only ready events and leaves a date-only card for review', async (
   expect(submitted.events[0].event_url).toBe(ready.event_url);
   expect(container.textContent).toContain('Готово к добавлению: 0 из 1');
 });
+
+test('shows the reason for each skipped card and keeps the card in the list', async () => {
+  const ready = { ...card, source_url: 'https://wize.example/e/1', event_url: 'https://wize.example/e/1',
+    title: 'Бизнес-завтрак', start_at: '2026-12-08T10:00:00' };
+  cards = [ready];
+  createResponse = { created_count: 0, created_source_urls: [], skipped_count: 1, skipped: [{
+    index: 0, title: 'Бизнес-завтрак', source_url: ready.source_url, event_url: ready.event_url,
+    code: 'start_at_no_timezone', reason: 'У времени начала нет часового пояса' }] };
+  await act(async () => root.render(<MemoryRouter><SimpleImportDashboard /></MemoryRouter>));
+  await act(async () => button('Загрузить новые мероприятия').click());
+  await act(async () => button('Добавить оставшиеся мероприятия').click());
+  const alert = container.querySelector('[role="alert"]');
+  expect(alert.textContent).toContain('Не добавлено мероприятий: 1');
+  expect(alert.textContent).toContain('Бизнес-завтрак');
+  expect(alert.textContent).toContain('У времени начала нет часового пояса');
+  expect(container.textContent).toContain('Готово к добавлению: 1 из 1');
+});

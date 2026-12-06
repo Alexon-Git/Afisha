@@ -85,7 +85,7 @@ async def create_events_from_import(
         # Convert Pydantic models to dicts
         events_data = [event.model_dump() for event in request.events]
 
-        created_events = await service.create_events_from_import(
+        created_events, skipped = await service.create_events_with_report(
             events_data,
             current_user.id
         )
@@ -95,7 +95,9 @@ async def create_events_from_import(
             "created_count": len(created_events),
             "event_ids": [event.id for event in created_events],
             "created_source_urls": [event.source for event in created_events],
-            "skipped_count": len(events_data) - len(created_events),
+            # Kept for older clients; `skipped` explains every skipped card.
+            "skipped_count": len(skipped),
+            "skipped": skipped,
         }
     except Exception as e:
         db.rollback()

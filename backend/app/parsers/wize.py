@@ -1,6 +1,7 @@
 """Parser for wize.ru events."""
 import re
 from datetime import datetime
+from zoneinfo import ZoneInfo
 from typing import List, Optional
 from bs4 import BeautifulSoup
 import httpx
@@ -45,7 +46,8 @@ class WizeParser(BaseParser):
 
         for fmt in formats:
             try:
-                return datetime.strptime(date_str, fmt)
+                # Source pages show Novosibirsk wall time; keep the zone explicit.
+                return datetime.strptime(date_str, fmt).replace(tzinfo=ZoneInfo('Asia/Novosibirsk'))
             except ValueError:
                 continue
 
