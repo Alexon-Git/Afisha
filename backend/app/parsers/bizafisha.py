@@ -5,6 +5,7 @@ from zoneinfo import ZoneInfo
 from typing import List, Optional
 from bs4 import BeautifulSoup
 import httpx
+from app.parsers.safe_http import guarded_client
 from .base import BaseParser, ParsedEvent
 from .source_dates import visible_date
 from ..services.event_classifier import classify
@@ -84,7 +85,7 @@ class BizafishaParser(BaseParser):
         """Fetch events from bizafisha.ru."""
         events = []
 
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with guarded_client(self.source_url, timeout=30.0, follow_redirects=True) as client:
             try:
                 # Fetch events list page
                 response = await client.get(f"{self.source_url}/events/")

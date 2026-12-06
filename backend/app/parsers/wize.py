@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 from typing import List, Optional
 from bs4 import BeautifulSoup
 import httpx
+from app.parsers.safe_http import guarded_client
 from .base import BaseParser, ParsedEvent
 from .source_dates import visible_date
 from ..services.event_classifier import classify
@@ -61,7 +62,8 @@ class WizeParser(BaseParser):
         """Fetch events from wize.ru."""
         events = []
 
-        async with httpx.AsyncClient(
+        async with guarded_client(
+            self.source_url,
             timeout=30.0,
             follow_redirects=True,
             headers={
