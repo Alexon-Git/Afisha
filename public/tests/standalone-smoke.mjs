@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
-import { cp, readdir, readFile } from 'node:fs/promises';
+import { cp, readdir, readFile, stat } from 'node:fs/promises';
 import { once } from 'node:events';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fixture, fixtureEvents } from './fixtures.mjs';
@@ -75,7 +75,7 @@ async function stop() {
     clearTimeout(watchdog);
   }
 }
-async function start(siteUrl = '') {
+async function start(siteUrl = '', extra = {}) {
   const reservation = createServer();
   const port = await listen(reservation);
   await new Promise(resolve => reservation.close(resolve));
@@ -84,13 +84,15 @@ async function start(siteUrl = '') {
   app = spawn(process.execPath, ['.next/standalone/server.js'], {
     env: { PATH: process.env.PATH, NODE_ENV: 'production', NEXT_TELEMETRY_DISABLED: '1',
       HOSTNAME: '127.0.0.1', PORT: String(port), INTERNAL_API_URL: `http://127.0.0.1:${backendPort}`,
-      SITE_URL: siteUrl === 'local' ? base : siteUrl, ALLOW_LOCAL_SITE_URL: '1' },
+      SITE_URL: siteUrl === 'local' ? base : siteUrl, ALLOW_LOCAL_SITE_URL: '1',
+      ...(siteUrl === 'local' ? { SITE_INDEXING: 'production' } : {}), ...extra },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   app.stdout.on('data', value => { logs += value; });
   app.stderr.on('data', value => { logs += value; });
   for (let attempt = 0; attempt < 100; attempt++) {
-    try { if ((await fetch(`${base}/health`)).ok) return base; } catch { /* wait */ }
+    // Ready only when THIS child is alive, announced this very port, and answers: a foreign listener cannot satisfy all three.
+    try { if (app.exitCode === null && logs.includes(`:${port}`) && (await fetch(`${base}/health`)).ok) return base; } catch { /* wait */ }
     if (app.exitCode !== null) break;
     await delay(100);
   }
@@ -104,15 +106,49 @@ async function html(base, path, status = 200) {
   assert.doesNotMatch(text, /private-traceback-must-not-leak|INTERNAL_API_URL|backend:8039/);
   return text.replace(/<!--[\s\S]*?-->/g, '');
 }
+const CLOSED = 'noindex, nofollow, noarchive';
+/** Real HTTP response headers of the standalone server: this is the X-Robots-Tag the CDN/crawler sees. */
+async function robotsTag(base, path, status = 200) {
+  const response = await fetch(base + path);
+  assert.equal(response.status, status, path);
+  await response.arrayBuffer();
+  return response.headers.get('x-robots-tag');
+}
 try {
+  // A green smoke must never come from a stale build: fail if any source file is newer than the last `next build`.
+  const builtAt = (await stat('.next/BUILD_ID')).mtimeMs;
+  for (const file of await readdir('src', { recursive: true })) {
+    const info = await stat(`src/${file}`);
+    assert.ok(info.isDirectory() || info.mtimeMs <= builtAt, `stale build: src/${file} is newer than .next/BUILD_ID, run npm run build`);
+  }
   let base = await start();
   const noOrigin = await html(base, '/events/1');
   assert.match(noOrigin, /name="robots" content="noindex, nofollow"/);
   assert.doesNotMatch(noOrigin, /rel="canonical"/);
   assert.match(await html(base, '/robots.txt'), /Disallow: \//);
   await html(base, '/sitemap.xml', 503);
+  // Misconfigured/missing SITE_URL: every signal is closed, including the HTTP header on pages, robots and sitemap.
+  for (const path of ['/', '/events/1', '/blog', '/robots.txt']) assert.equal(await robotsTag(base, path), CLOSED, `no SITE_URL header: ${path}`);
+  assert.equal(await robotsTag(base, '/sitemap.xml', 503), CLOSED);
+  assert.equal(await robotsTag(base, '/events/99999', 404), CLOSED);
   await stop();
   base = await start('local');
+  // Explicit public production: no restrictive header on any response, self canonical, allow robots.
+  for (const path of ['/', '/events', '/events/1', '/blog', '/robots.txt', '/sitemap.xml']) assert.equal(await robotsTag(base, path), null, `production header: ${path}`);
+  assert.equal(await robotsTag(base, '/events/99999', 404), null);
+  // Service surfaces stay noindex even in public production.
+  assert.equal(await robotsTag(base, '/health'), CLOSED, 'production: /health');
+  assert.equal((await fetch(`${base}/admin/login`)).headers.get('x-robots-tag'), CLOSED, 'production: /admin/login');
+  assert.equal((await fetch(`${base}/api/events/`)).headers.get('x-robots-tag'), CLOSED, 'production: /api');
+  assert.match(await html(base, '/robots.txt'), /Allow: \//);
+  assert.match(await html(base, '/robots.txt'), new RegExp(`Sitemap: ${base}/sitemap.xml`));
+  const prodEvent = await html(base, '/events/1');
+  assert.match(prodEvent, /name="robots" content="index, follow"/);
+  assert.match(prodEvent, new RegExp(`rel="canonical" href="${base}/events/1"`));
+  assert.match(prodEvent, /<title>Встреча предпринимателей/);
+  assert.match(await html(base, '/sitemap.xml'), new RegExp(`<loc>${base}/events/1</loc>`));
+  // Filtered catalog stays noindex even in production.
+  assert.match(await html(base, '/events?category=meetings'), /name="robots" content="noindex, nofollow"/);
   const home = await html(base, '/');
   assert.match(home, /Встреча предпринимателей/);
   assert.doesNotMatch(home, /Скрытый черновик|Скрытый архив/);
@@ -268,6 +304,18 @@ try {
   assert.ok(requests.every(url => !url.pathname.startsWith('/admin')));
   for (const file of await readdir('.next/static', { recursive: true })) {
     if (file.endsWith('.js')) assert.doesNotMatch(await readFile(`.next/static/${file}`, 'utf8'), /INTERNAL_API_URL|backend:8039/);
+  }
+  // Closed modes with a valid origin: demo (SITE_NOINDEX=1) and a Vercel preview deployment.
+  for (const [name, extra] of [['demo SITE_NOINDEX=1', { SITE_NOINDEX: '1' }], ['vercel preview', { VERCEL_ENV: 'preview' }]]) {
+    await stop();
+    base = await start('local', extra);
+    for (const path of ['/', '/events', '/events/1', '/blog', '/robots.txt']) assert.equal(await robotsTag(base, path), CLOSED, `${name}: header ${path}`);
+    assert.equal(await robotsTag(base, '/sitemap.xml', 503), CLOSED, `${name}: sitemap header`);
+    const closedRobots = await html(base, '/robots.txt');
+    assert.match(closedRobots, /Disallow: \//);
+    assert.doesNotMatch(closedRobots, /Allow: \/|Sitemap:/);
+    assert.match(await html(base, '/events/1'), /name="robots" content="noindex, nofollow"/);
+    assert.match(await html(base, '/'), /name="robots" content="noindex, nofollow"/);
   }
   console.log('PASS standalone SSR/HTTP: routes, filters, pagination, visibility, status changes, SEO/sitemap, XSS, API outage and bundle isolation');
   if (process.argv.includes('--serve')) {

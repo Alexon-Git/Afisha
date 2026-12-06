@@ -1,5 +1,5 @@
 import { getPublishedArticles, getPublishedEvents } from '../../api/server';
-import { siteOrigin } from '../../domain/safety';
+import { indexingAllowed, siteOrigin } from '../../domain/safety';
 
 export const dynamic = 'force-dynamic';
 const headers = { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': 'no-store' };
@@ -7,7 +7,7 @@ const escapeXml = (value: string) => value.replace(/&/g, '&amp;').replace(/</g, 
 
 export async function GET() {
   const origin = siteOrigin();
-  if (!origin || process.env.SITE_NOINDEX === '1') return new Response('<error>Sitemap disabled</error>', { status: 503, headers });
+  if (!origin || !indexingAllowed()) return new Response('<error>Sitemap disabled</error>', { status: 503, headers });
   try {
     const urls = new Set([`${origin}/`, `${origin}/events`, `${origin}/blog`]);
     let totalPages = 1;

@@ -203,3 +203,25 @@ shell-переопределения PR10_TEST_* больше не исполь�
 контролируемый отказ backend; image-layer canary и bundle isolation.
 CRA: 33 Jest tests + build. Backend: 86 целевых publication tests.
 Production deploy, реальные данные, browser QA и общая CI-автоматизация не проверены.
+
+## Управляемая индексация (feature/public-seo-indexing)
+
+Решение принимает `indexingAllowed()` в `src/domain/safety.ts`; его же используют meta robots, `robots.txt`, sitemap и HTTP-заголовок `X-Robots-Tag` (`src/proxy.ts`). Статический `X-Robots-Tag` из `vercel.json` удалён: он не зависел от окружения и закрывал бы и production.
+
+Индексация разрешена только если одновременно: валидный HTTPS `SITE_URL` без path; `SITE_INDEXING=production`; `SITE_NOINDEX` не равен `1`; `VERCEL_ENV` не задан либо равен `production`. Иначе: `X-Robots-Tag: noindex, nofollow, noarchive`, meta noindex, `robots.txt` Disallow, sitemap 503.
+
+| Окружение | SITE_URL | SITE_INDEXING | SITE_NOINDEX | Результат |
+|---|---|---|---|---|
+| Public production | `https://<утверждённый origin>` | `production` | не задан | открыто |
+| Vercel demo | `https://<project>.vercel.app` | не задан | `1` | закрыто |
+| Vercel preview | любой | любой | любой | закрыто (`VERCEL_ENV=preview`) |
+| Staging (`deploy/staging`) | пусто | не задан | любой | закрыто |
+
+Проверка после deploy (команды не выполнялись, deploy не делался):
+
+```bash
+curl -sI https://<origin>/events | grep -i x-robots-tag   # production: пусто; demo/staging: noindex, nofollow, noarchive
+curl -s https://<origin>/robots.txt                          # production: Allow + Sitemap; иначе Disallow
+curl -s -o /dev/null -w '%{http_code}\n' https://<origin>/sitemap.xml   # production 200; иначе 503
+curl -s https://<origin>/events/<id> | grep -E 'rel="canonical"|name="robots"|ld\+json'
+```

@@ -1,14 +1,14 @@
 import type { Metadata } from 'next';
 import type { Event } from '../api/types.ts';
 import { eventDate } from './dates.ts';
-import { externalUrl, siteOrigin } from './safety.ts';
+import { externalUrl, indexingAllowed, siteOrigin } from './safety.ts';
 
 export function pageMetadata(title: string, description: string, path: string, index = true): Metadata {
   const origin = siteOrigin();
-  const noindex = process.env.SITE_NOINDEX === '1';
+  const allowed = indexingAllowed();
   const url = origin ? `${origin}${path}` : undefined;
   return {
-    title, description, robots: { index: Boolean(origin) && index && !noindex, follow: Boolean(origin) && index && !noindex },
+    title, description, robots: { index: allowed && index, follow: allowed && index },
     alternates: url ? { canonical: url } : undefined,
     openGraph: { title, description, type: 'website', locale: 'ru_RU', ...(url ? { url } : {}) },
     twitter: { card: 'summary', title, description },
