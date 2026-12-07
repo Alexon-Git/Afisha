@@ -1,5 +1,6 @@
 """Service for importing events from external sources."""
 import logging
+import asyncio
 import time
 from typing import List, Dict, Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -12,6 +13,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import select, func
 
 from ..models import Event, Organizer
+from ..models.category import Category
 from ..utils.event_time import as_utc
 from ..parsers.base import ParsedEvent
 from ..parsers.bizafisha import BizafishaParser
@@ -20,6 +22,8 @@ from ..parsers.charisma import CharismaParser
 from ..parsers.infopro54 import Infopro54Parser
 from ..parsers.p1_aggregators import ExpoAfishaParser, DeloMbaParser
 from .event_classifier import classify, normalize_source_category, resolve_category_id
+from .event_service import EventService
+from .external_image import ImageFetchError, save_external_image
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +47,7 @@ class EventImportService:
     def __init__(self, db: Session):
         self.db = db
         self.source_reports: List[Dict[str, Any]] = []
+        self.warnings: List[Dict[str, Any]] = []
         self.parsers = [
             BizafishaParser(),
             WizeParser(),
@@ -99,6 +104,8 @@ class EventImportService:
                 data = parsed_event.to_dict()
                 data['city_status'] = city
                 data['category'] = classify(parsed_event.title, parsed_event.category).slug
+                data['category_id'] = resolve_category_id(self.db, data['category'])
+                data['category_warning'] = None if data['category_id'] else 'Категория не определена или отсутствует в базе'
                 report['new'] += 1
                 report['without_category'] += data['category'] is None
                 new_events.append(data)
@@ -191,8 +198,17 @@ class EventImportService:
         user_id: int
     ):
         """Create valid events; report every skipped card with a code and a human reason."""
+        # Serialize imports before duplicate lookups. A fixed advisory lock covers
+        # multiple PostgreSQL workers; SQLite reserves its single writer slot.
+        connection = self.db.connection()
+        if connection.dialect.name == 'postgresql':
+            connection.exec_driver_sql('SELECT pg_advisory_xact_lock(48217440)')
+        elif connection.dialect.name == 'sqlite' and not connection.connection.driver_connection.in_transaction:
+            connection.exec_driver_sql('BEGIN IMMEDIATE')
         created_events: List[Event] = []
+        saved_image_urls: List[str] = []
         skipped: List[Dict[str, Any]] = []
+        self.warnings = []
         submitted_urls = set()
         submitted_titles = set()
         tz = ZoneInfo('Asia/Novosibirsk')
@@ -260,18 +276,42 @@ class EventImportService:
                 skip(index, data, 'duplicate_title', 'Похожее мероприятие в эти сутки уже есть')
                 continue
 
+            image_url = None
+            image_warning = None
+            if data.get('image_url'):
+                if data.get('image_use_allowed'):
+                    try:
+                        image_url = await asyncio.to_thread(save_external_image, EventService(self.db), data['image_url'])
+                    except ImageFetchError as exc:
+                        image_warning = str(exc)
+                    except Exception:
+                        logger.warning('Import image unavailable for %r', title, exc_info=False)
+                        image_warning = 'Не удалось сохранить фото; мероприятие сохранено без изображения'
+                else:
+                    image_warning = 'Права на использование изображения не подтверждены'
+            category_id = data.get('category_id')
+            if category_id is not None:
+                category = self.db.get(Category, category_id)
+                if category is None or not category.is_active:
+                    skip(index, data, 'invalid_category', 'Выбранная категория недоступна')
+                    if image_url:
+                        EventService(self.db)._remove_image(image_url)
+                    continue
+            elif not data.get('category_selected'):
+                category_id = resolve_category_id(self.db, classify(title, data.get('category')).slug)
             try:
                 # Savepoint: a failure here also rolls back an organizer created for this card.
                 with self.db.begin_nested():
                     organizer_id = None
                     if data.get('organizer_name'):
-                        organizer_id = self._find_or_create_organizer(data['organizer_name']).id
+                        organizer_id = self._find_or_create_organizer(
+                            data['organizer_name'], data.get('organizer_public_contact')).id
                     # Category is set only if an existing ACTIVE category matches; never created here.
-                    category_id = resolve_category_id(self.db, classify(title, data.get('category')).slug)
                     event = Event(
                         category_id=category_id,
                         title=title,
                         description=data.get('description'),
+                        image_url=image_url,
                         datetime=start_at,
                         time_specified=time_specified,
                         end_at=end_at,
@@ -287,11 +327,17 @@ class EventImportService:
                     self.db.add(event)
                     self.db.flush()
             except Exception as exc:
+                if image_url:
+                    EventService(self.db)._remove_image(image_url)
                 logger.warning('Import card %r was not saved: %s', title, exc)
                 skip(index, data, 'save_failed', 'Не удалось сохранить карточку; проверьте данные и повторите')
                 continue
 
             created_events.append(event)
+            if image_url:
+                saved_image_urls.append(image_url)
+            if image_warning:
+                self.warnings.append({'index': index, 'title': title, 'code': 'image_warning', 'reason': image_warning})
             submitted_titles.add(title_key)
             if source_url:
                 submitted_urls.add(source_url)
@@ -300,16 +346,18 @@ class EventImportService:
             self.db.commit()
         except Exception:
             self.db.rollback()
+            for image_url in saved_image_urls:
+                EventService(self.db)._remove_image(image_url)
             raise
 
         return created_events, skipped
 
-    def _find_or_create_organizer(self, name: str) -> Organizer:
+    def _find_or_create_organizer(self, name: str, public_contact: str | None = None) -> Organizer:
         """Find existing organizer or create new one."""
         # Try to find existing
         organizer = self.db.scalar(
             select(Organizer).where(
-                func.lower(Organizer.name) == name.lower()
+                (Organizer.name == name) | (func.lower(Organizer.name) == name.lower())
             ).limit(1)
         )
 
@@ -317,9 +365,12 @@ class EventImportService:
             # Create new organizer
             organizer = Organizer(
                 name=name,
-                public_contact=None,  # Will be filled manually
+                public_contact=(public_contact or '').strip() or None,
             )
             self.db.add(organizer)
             self.db.flush()  # Get ID without committing
+
+        elif public_contact and not organizer.public_contact:
+            organizer.public_contact = public_contact.strip()
 
         return organizer

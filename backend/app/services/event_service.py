@@ -57,6 +57,7 @@ class EventService:
         category: Optional[str] = None,
         sort: Optional[str] = "asc",
         include_unpublished: bool = False,
+        publication_status: Optional[str] = None,
     ) -> Dict[str, object]:
         """Return paginated events according to provided filters."""
 
@@ -66,6 +67,11 @@ class EventService:
         # Validate before category lookup: an unknown category must not hide bad dates.
         start, end = self._resolve_date_filters(date=date, date_from=date_from, date_to=date_to)
         filters = [] if include_unpublished else [Event.publication_status == PublicationStatus.PUBLISHED]
+        if include_unpublished and publication_status:
+            try:
+                filters.append(Event.publication_status == PublicationStatus(publication_status))
+            except ValueError as exc:
+                raise InvalidDateFilterError('Invalid publication status') from exc
         if category:
             category_obj = self._session.scalar(
                 select(Category).where(Category.slug == category, Category.is_active.is_(True))
@@ -263,6 +269,16 @@ class EventService:
         if status == PublicationStatus.PUBLISHED:
             self._validate_publication(item)
         item.publication_status = status
+        self._session.commit()
+        return self.get_event(event_id, include_unpublished=True)
+
+    def verify_and_publish(self, event_id: int) -> Event:
+        """One explicit editorial action; reuse the ordinary publication validation."""
+        item = self._locked_event(event_id)
+        verified_at = self._utc_now()
+        self._validate_publication(item, {"verified_at": verified_at})
+        item.verified_at = verified_at
+        item.publication_status = PublicationStatus.PUBLISHED
         self._session.commit()
         return self.get_event(event_id, include_unpublished=True)
 

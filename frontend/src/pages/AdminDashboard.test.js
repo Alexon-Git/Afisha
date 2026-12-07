@@ -9,7 +9,7 @@ import { categoriesApi, eventsApi, organizersApi } from '../services/api';
 jest.mock('../services/api', () => ({
   categoriesApi: { getAll: jest.fn() },
   organizersApi: { getAll: jest.fn(), create: jest.fn(), update: jest.fn() },
-  eventsApi: { getAll: jest.fn(), getAdminAll: jest.fn(), delete: jest.fn(), create: jest.fn(), update: jest.fn(), uploadImage: jest.fn(), verify: jest.fn(), changePublication: jest.fn(), changeStatus: jest.fn() },
+  eventsApi: { getAll: jest.fn(), getAdminAll: jest.fn(), bulk: jest.fn(), delete: jest.fn(), create: jest.fn(), update: jest.fn(), uploadImage: jest.fn(), verify: jest.fn(), changePublication: jest.fn(), changeStatus: jest.fn() },
 }));
 jest.mock('react-hot-toast', () => ({
   __esModule: true, default: { error: jest.fn(), success: jest.fn() },
@@ -73,6 +73,20 @@ test('uses server pages and displays totals without loading the whole catalog', 
   expect(button('Следующая').disabled).toBe(true);
   await click(button('Предыдущая'));
   expect(eventsApi.getAdminAll).toHaveBeenLastCalledWith(1, 50);
+});
+
+test('selects only the current page and reports partial bulk publication', async () => {
+  rows = [item(1), item(2)];
+  eventsApi.bulk.mockResolvedValue({ data: { processed_count: 1, skipped_count: 0, error_count: 1,
+    results: [{ id: 1, outcome: 'processed', reason: 'Опубликовано' }, { id: 2, outcome: 'error', reason: 'Нет контакта' }] } });
+  jest.spyOn(window, 'confirm').mockReturnValue(true);
+  await render();
+  await act(async () => container.querySelector('input[aria-label="Выбрать все мероприятия на странице"]').click());
+  expect(container.textContent).toContain('Выбрано: 2');
+  await click(button('Опубликовать'));
+  expect(eventsApi.bulk).toHaveBeenCalledWith([1, 2], 'publish', undefined, true);
+  expect(container.textContent).toContain('Ошибок: 1');
+  expect(container.textContent).toContain('№2: Нет контакта');
 });
 
 test('deleting the last event on a page returns to an existing page', async () => {
@@ -263,7 +277,7 @@ test('creation keeps the full EventCreate contract', async () => {
   await act(async () => Simulate.submit(form));
   expect(eventsApi.create).toHaveBeenCalledWith({
     title: 'Created', location: 'Novosibirsk', description: '',
-    datetime: '2026-12-15T08:30:00Z', end_at: null, image_url: null,
+    datetime: '2026-12-15T08:30:00Z', time_specified: true, end_at: null, image_url: null,
     category_id: null, price_kind: 'unknown', price_amount: null, price_max: null, currency: null, rating: null, discount: null, payment_url: null,
     organizer_id: null, event_url: null, source: null,
   });
