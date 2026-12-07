@@ -22,6 +22,8 @@ interface ImportedEvent {
   date_label?: string | null;
   event_date?: string | null;
   city_status?: string | null;
+  possible_duplicates?: { title: string | null; source_name: string | null; event_url: string | null }[];
+  offtopic_reason?: string | null;
 }
 
 interface SourceReport {
@@ -432,6 +434,31 @@ export default function SimpleImportDashboard() {
                     <p className="text-xs text-amber-700 mb-2">
                       Город не указан на источнике: проверьте, что мероприятие проходит в Новосибирске.
                     </p>
+                  )}
+
+                  {event.offtopic_reason && (
+                    <p className="text-xs text-amber-700 mb-2">
+                      {event.offtopic_reason}. Проверьте перед добавлением.
+                    </p>
+                  )}
+
+                  {!!event.possible_duplicates?.length && (
+                    <div className="text-xs text-amber-700 mb-2">
+                      <p>Возможный дубликат:</p>
+                      <ul className="list-disc pl-4">
+                        {event.possible_duplicates.map((dup, i) => (
+                          <li key={i}>
+                            {dup.event_url?.startsWith('https://') ? (
+                              <a href={dup.event_url} target="_blank" rel="noopener noreferrer" className="underline">
+                                {dup.source_name}: {dup.title}
+                              </a>
+                            ) : (
+                              <span>{dup.source_name}: {dup.title}</span>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   )}
 
                   {/* Action Button */}

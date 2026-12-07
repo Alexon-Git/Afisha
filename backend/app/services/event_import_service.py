@@ -5,6 +5,8 @@ from typing import List, Dict, Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from datetime import date, datetime, timezone, timedelta
 from app.parsers.geo import classify_city
+from .duplicate_hints import annotate_possible_duplicates
+from .offtopic_hints import offtopic_reason
 from zoneinfo import ZoneInfo
 from sqlalchemy.orm import Session
 from sqlalchemy import select, func
@@ -83,7 +85,8 @@ class EventImportService:
                 continue
             report['found'] = len(events)
             for parsed_event in events:
-                city = classify_city(parsed_event.location, parsed_event.title)
+                # Venue only: a city named in the title ("... в Москве") is not evidence of where it happens.
+                city = classify_city(parsed_event.location)
                 if city == 'other':  # explicitly outside Novosibirsk; unknown city is kept for review
                     report['excluded_geo'] = report.get('excluded_geo', 0) + 1
                     continue
@@ -104,6 +107,9 @@ class EventImportService:
                 seen_titles.add(key)
             report['seconds'] = round(time.monotonic() - started, 2)
             self.source_reports.append(report)
+        annotate_possible_duplicates(new_events)
+        for card in new_events:
+            card['offtopic_reason'] = offtopic_reason(card.get('title'))
         return new_events
 
     def _source_exists(self, raw_url: str | None) -> bool:
@@ -210,6 +216,11 @@ class EventImportService:
                 continue
             if source_url and self._source_exists(raw_url):
                 skip(index, data, 'duplicate_source', 'Мероприятие с этим источником уже добавлено')
+                continue
+            # Server-side geography check: only a venue confirmed outside Novosibirsk is refused;
+            # an unknown city stays for editor review.
+            if classify_city(data.get('location')) == 'other':
+                skip(index, data, 'outside_novosibirsk', 'Место проведения указано вне Новосибирска')
                 continue
 
             # Exact start needs an explicit offset; a bare visible date is stored as date-only.
