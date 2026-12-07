@@ -41,11 +41,11 @@ async function collect<T>(fetchPage: (page: number) => Promise<Paged<T>>, pageSi
   const rest: number[] = [];
   for (let page = first + 1; page <= last; page++) rest.push(page);
   for (let i = 0; i < rest.length; i += CONCURRENCY) {
-    if (Date.now() > deadline) throw new SitemapUnavailable('time budget exceeded');
+    if (Date.now() >= deadline) throw new SitemapUnavailable('time budget exceeded');
     const batch = await Promise.all(rest.slice(i, i + CONCURRENCY).map(page => fetchPage(page).then(result => checked(result, page, pageSize, head))));
     for (const result of batch) items.push(...result.items);
   }
-  if (Date.now() > deadline) throw new SitemapUnavailable('time budget exceeded');
+  if (Date.now() >= deadline) throw new SitemapUnavailable('time budget exceeded');
   return items;
 }
 
