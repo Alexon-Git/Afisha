@@ -91,14 +91,14 @@ def test_import_publish_partial_and_repeat(event_api, event_sessions):
     assert response.status_code == 200, response.text
     result = response.json()
     assert result['created_count'] == 2
-    assert result['published_count'] == 1
-    assert len(result['publication_errors']) == 1
+    assert result['published_count'] == 2  # a missing organizer contact no longer blocks publication
+    assert len(result['publication_errors']) == 0
     assert result['skipped_count'] == 1
     assert result['skipped'][0]['code'] == 'duplicate_in_batch'
     with event_sessions() as db:
         events = db.scalars(select(Event).where(Event.source.like('https://source.test/%'))).all()
         assert len(events) == 2
-        assert {e.publication_status.value for e in events} == {'published', 'draft'}
+        assert {e.publication_status.value for e in events} == {'published'}
     again = event_api.post('/admin/import/simple/create', json={'events': [card(4), card(5)]}).json()
     assert again['created_count'] == 0 and again['skipped_count'] == 2
 
