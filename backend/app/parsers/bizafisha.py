@@ -5,7 +5,11 @@ from zoneinfo import ZoneInfo
 from typing import List, Optional
 from bs4 import BeautifulSoup
 import httpx
+from app.parsers.safe_http import guarded_client
+from app.parsers.event_facts import event_location
 from .base import BaseParser, ParsedEvent
+from .source_dates import visible_date
+from ..services.event_classifier import classify
 from .event_facts import event_json_ld, event_date_label
 
 
@@ -82,7 +86,7 @@ class BizafishaParser(BaseParser):
         """Fetch events from bizafisha.ru."""
         events = []
 
-        async with httpx.AsyncClient(timeout=30.0) as client:
+        async with guarded_client(self.source_url, timeout=30.0, follow_redirects=True) as client:
             try:
                 # Fetch events list page
                 response = await client.get(f"{self.source_url}/events/")
@@ -158,36 +162,27 @@ class BizafishaParser(BaseParser):
 
         # Try to find structured data in page
         date_str = None
-        location = None
+        location = event_location(facts)
         organizer = None
         price_str = None
         category = None
 
-        # Look for date in text (example: "08 Декабрь 2026, 12:00")
-        # This needs to be adjusted based on actual HTML structure
-        text_content = soup.get_text()
+        # A visible calendar label wins over machine metadata: the latter can
+        # contain a synthetic clock even when the page presents only a date.
+        observed = None
+        for node in soup.select('main time, main p, main span, article time, article p, article span'):
+            label = node.get_text(' ', strip=True)
+            if len(label) <= 80:
+                observed = visible_date(label)
+                if observed:
+                    break
+        event_date = observed[0] if observed else None
+        start_at = (datetime.fromisoformat(f'{event_date}T{observed[1]}:00').replace(
+            tzinfo=ZoneInfo('Asia/Novosibirsk')) if observed and observed[1] else None)
 
-        # Try to extract date with regex
-        date_patterns = [
-            r'(\d{2}\.\d{2}\.\d{4}\s+\d{2}:\d{2})',
-            r'(\d{2}\s+[а-яА-Я]+\s+\d{4},\s+\d{2}:\d{2})',
-        ]
-
-        for pattern in date_patterns:
-            match = re.search(pattern, text_content)
-            if match:
-                date_str = match.group(1)
-                break
-
-        start_at = self._parse_datetime(date_str) if date_str else None
-
-        # Extract category from meta keywords or page content
-        keywords = soup.find('meta', attrs={'name': 'keywords'})
-        if keywords:
-            content = keywords.get('content', '')
-            # Simple category extraction
-            if 'предпринимател' in content.lower():
-                category = 'business_meetings'
+        # Category comes only from the shared classifier (title markers);
+        # the word "предприниматель" alone is not a signal.
+        category = classify(title).slug
 
         # Try to find price info
         # This is a placeholder - needs actual HTML structure
@@ -209,4 +204,5 @@ class BizafishaParser(BaseParser):
             image_url=image_url,
             event_url=url,
             date_label=event_date_label(facts),
+            event_date=event_date,
         )

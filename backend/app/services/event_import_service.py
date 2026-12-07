@@ -1,7 +1,10 @@
 """Service for importing events from external sources."""
 import logging
+import time
 from typing import List, Dict, Any
-from datetime import datetime, timezone, timedelta
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+from datetime import date, datetime, timezone, timedelta
+from zoneinfo import ZoneInfo
 from sqlalchemy.orm import Session
 from sqlalchemy import select, func
 
@@ -13,8 +16,22 @@ from ..parsers.wize import WizeParser
 from ..parsers.charisma import CharismaParser
 from ..parsers.infopro54 import Infopro54Parser
 from ..parsers.p1_aggregators import ExpoAfishaParser, DeloMbaParser
+from .event_classifier import classify, normalize_source_category, resolve_category_id
 
 logger = logging.getLogger(__name__)
+
+_TRACKING = {'fbclid', 'gclid', 'yclid'}
+
+
+def canonical_url(url: str | None) -> str | None:
+    """Drop fragment, tracking params and trailing slash; keep meaningful query."""
+    if not url:
+        return url
+    parts = urlsplit(url.strip())
+    query = [(k, v) for k, v in parse_qsl(parts.query, keep_blank_values=True)
+             if not k.lower().startswith('utm_') and k.lower() not in _TRACKING]
+    path = parts.path.rstrip('/') or '/'
+    return urlunsplit((parts.scheme.lower(), parts.netloc.lower(), path, urlencode(query), ''))
 
 
 class EventImportService:
@@ -22,6 +39,7 @@ class EventImportService:
 
     def __init__(self, db: Session):
         self.db = db
+        self.source_reports: List[Dict[str, Any]] = []
         self.parsers = [
             BizafishaParser(),
             WizeParser(),
@@ -41,76 +59,78 @@ class EventImportService:
             for parser in self.parsers
         ]
 
-    async def fetch_new_events(self) -> List[Dict[str, Any]]:
-        """Fetch events from all sources and filter out duplicates."""
-        all_parsed_events = []
-
-        # Fetch from all sources
+    async def fetch_new_events(self, source_urls: List[str] | None = None) -> List[Dict[str, Any]]:
+        """Fetch selected sources (all by default) and filter out duplicates."""
+        # One report per source: a failed source stays visible and never hides the rest.
+        self.source_reports = []
+        new_events = []
+        seen_urls: set = set()
+        seen_titles: set = set()
+        selected = set(source_urls) if source_urls is not None else None
         for parser in self.parsers:
+            if selected is not None and parser.source_url not in selected:
+                continue
+            started = time.monotonic()
+            report = {'source': getattr(parser, 'source_name', parser.source_url), 'url': parser.source_url, 'found': 0,
+                      'new': 0, 'duplicates': 0, 'without_category': 0, 'error': None}
             try:
                 events = await parser.fetch_events()
-                all_parsed_events.extend(events)
             except Exception as e:
-                print(f"Error fetching from {parser.source_name}: {e}")
+                report['error'] = f'{type(e).__name__}: {str(e)[:200]}'
+                report['seconds'] = round(time.monotonic() - started, 2)
+                self.source_reports.append(report)
                 continue
-
-        # Filter out duplicates with existing events
-        new_events = []
-        seen_urls = set()
-        seen_titles = set()
-        for parsed_event in all_parsed_events:
-            url = parsed_event.event_url or parsed_event.source_url
-            key = (self._normalize_title(parsed_event.title),
-                   parsed_event.start_at.date() if parsed_event.start_at else None)
-            if url in seen_urls or key in seen_titles:
-                continue
-            if not await self._is_duplicate(parsed_event):
-                new_events.append(parsed_event.to_dict())
-                seen_urls.add(url)
+            report['found'] = len(events)
+            for parsed_event in events:
+                url = canonical_url(parsed_event.event_url or parsed_event.source_url)
+                key = (self._normalize_title(parsed_event.title),
+                       parsed_event.start_at.date() if parsed_event.start_at else None)
+                if (url and url in seen_urls) or key in seen_titles or await self._is_duplicate(parsed_event):
+                    report['duplicates'] += 1
+                    continue
+                data = parsed_event.to_dict()
+                data['category'] = classify(parsed_event.title, parsed_event.category).slug
+                report['new'] += 1
+                report['without_category'] += data['category'] is None
+                new_events.append(data)
+                if url:
+                    seen_urls.add(url)
                 seen_titles.add(key)
-
+            report['seconds'] = round(time.monotonic() - started, 2)
+            self.source_reports.append(report)
         return new_events
+
+    def _source_exists(self, raw_url: str | None) -> bool:
+        """True if a stored source equals this URL in raw or canonical form, in either direction."""
+        canon = canonical_url(raw_url)
+        if not canon:
+            return False
+        parts = urlsplit(canon)
+        prefix = f'{parts.scheme}://{parts.netloc}{parts.path}'
+        stored = self.db.scalars(
+            select(Event.source).where(Event.source.istartswith(prefix, autoescape=True)).limit(200)
+        ).all()
+        return any(src and (src == raw_url or canonical_url(src) == canon) for src in stored)
 
     async def _is_duplicate(self, parsed_event: ParsedEvent) -> bool:
         """Check if event already exists in database."""
 
         # Check by source URL
         if parsed_event.event_url:
-            existing = self.db.scalar(
-                select(Event).where(Event.source == parsed_event.event_url).limit(1)
-            )
-            if existing:
+            if self._source_exists(parsed_event.event_url):
                 return True
 
-        # Check by title and date similarity
-        if parsed_event.title and parsed_event.start_at:
-            # Normalize title for comparison
-            normalized_title = self._normalize_title(parsed_event.title)
-
-            # Find events with similar title
-            similar_events = self.db.scalars(
-                select(Event).where(
-                    func.lower(Event.title).contains(normalized_title[:50].lower())
-                )
-            ).all()
-
-            # Check if any have similar date (within 24 hours)
-            for event in similar_events:
-                if event.datetime:
-                    # Convert both to timezone-aware UTC for comparison
-                    parsed_start = parsed_event.start_at
-                    if parsed_start.utcoffset() is None:
-                        continue  # never guess a zone for the time comparison
-
-                    event_start = event.datetime
-                    if event_start.tzinfo is None:
-                        event_start = event_start.replace(tzinfo=timezone.utc)
-
-                    time_diff = abs((parsed_start - event_start).total_seconds())
-
-                    # If within 24 hours and similar title, consider duplicate
-                    if time_diff < 86400:  # 24 hours in seconds
-                        return True
+        # Same normalized title within 24h. Equality, not substring: a short title must not
+        # swallow a longer, different event; an aware start is required (no zone guessing).
+        start = parsed_event.start_at
+        if parsed_event.title and start and start.utcoffset() is not None:
+            wanted = self._normalize_title(parsed_event.title)
+            nearby = self.db.scalars(select(Event).where(
+                Event.datetime >= start - timedelta(hours=24),
+                Event.datetime <= start + timedelta(hours=24),
+            )).all()
+            if any(self._normalize_title(existing.title) == wanted for existing in nearby):
+                return True
 
         return False
 
@@ -163,6 +183,7 @@ class EventImportService:
         skipped: List[Dict[str, Any]] = []
         submitted_urls = set()
         submitted_titles = set()
+        tz = ZoneInfo('Asia/Novosibirsk')
 
         def skip(index, data, code, reason):
             skipped.append({
@@ -176,18 +197,30 @@ class EventImportService:
             if not title:
                 skip(index, data, 'missing_title', 'Не указано название мероприятия')
                 continue
-            source_url = data.get('event_url') or data.get('source_url')
+            raw_url = data.get('event_url') or data.get('source_url')
+            source_url = canonical_url(raw_url)
             if source_url and source_url in submitted_urls:
                 skip(index, data, 'duplicate_in_batch', 'Карточка с этим адресом уже есть в отправленном списке')
                 continue
-            if source_url and self.db.scalar(select(Event.id).where(Event.source == source_url).limit(1)):
+            if source_url and self._source_exists(raw_url):
                 skip(index, data, 'duplicate_source', 'Мероприятие с этим источником уже добавлено')
                 continue
 
-            start_at, error = self._parse_instant(data.get('start_at'), 'start_at')
-            if error:
-                skip(index, data, *error)
-                continue
+            # Exact start needs an explicit offset; a bare visible date is stored as date-only.
+            time_specified = True
+            if data.get('start_at') or not data.get('event_date'):
+                start_at, error = self._parse_instant(data.get('start_at'), 'start_at')
+                if error:
+                    skip(index, data, *error)
+                    continue
+            else:
+                try:
+                    day = date.fromisoformat(data['event_date'])
+                    start_at = as_utc(datetime(day.year, day.month, day.day, tzinfo=tz))
+                except (ValueError, TypeError):
+                    skip(index, data, 'invalid_event_date', 'Некорректная дата мероприятия')
+                    continue
+                time_specified = False
             end_at = None
             if data.get('end_at'):
                 end_at, error = self._parse_instant(data.get('end_at'), 'end_at')
@@ -216,15 +249,19 @@ class EventImportService:
                     organizer_id = None
                     if data.get('organizer_name'):
                         organizer_id = self._find_or_create_organizer(data['organizer_name']).id
+                    # Category is set only if an existing ACTIVE category matches; never created here.
+                    category_id = resolve_category_id(self.db, classify(title, data.get('category')).slug)
                     event = Event(
+                        category_id=category_id,
                         title=title,
                         description=data.get('description'),
                         datetime=start_at,
+                        time_specified=time_specified,
                         end_at=end_at,
                         location=data.get('location') or 'Уточняется',
                         organizer_id=organizer_id,
                         price=data.get('price'),
-                        source=source_url,
+                        source=raw_url,
                         event_url=data.get('event_url'),
                         publication_status='draft',  # Always draft for review
                         event_status='scheduled',

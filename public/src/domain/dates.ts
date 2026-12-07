@@ -28,9 +28,11 @@ export function calendarToday(now = new Date()): string {
 }
 
 /** One SSR/browser-independent period display, always in Novosibirsk. */
-export function eventPeriod(value: string, endAt?: string | null) {
+export function eventPeriod(value: string, endAt?: string | null, timeSpecified = true) {
   const start = eventDate(value);
   if (!start) return null;
+  // Date-only event: show the Novosibirsk calendar day, never an invented clock time.
+  if (!timeSpecified) return { ...start, label: start.date };
   const end = endAt ? eventDate(endAt) : null;
   const validEnd = start.aware && end?.aware && Date.parse(endAt!) > Date.parse(value) ? end : null;
   const label = !validEnd ? `${start.date} · ${start.time}`

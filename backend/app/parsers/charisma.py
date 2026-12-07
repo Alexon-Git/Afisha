@@ -7,9 +7,11 @@ from urllib.robotparser import RobotFileParser
 from zoneinfo import ZoneInfo
 
 import httpx
+from app.parsers.safe_http import guarded_client
 from bs4 import BeautifulSoup
 
 from .base import BaseParser, ParsedEvent
+from ..services.event_classifier import classify
 
 
 MONTHS = {
@@ -72,13 +74,14 @@ class CharismaParser(BaseParser):
             events.append(ParsedEvent(
                 source_name=self.source_name, source_url=url, title=title,
                 description=description, start_at=None, end_at=None,
-                location=None, organizer_name='Центр «Харизма»', category=None,
+                location=None, organizer_name='Центр «Харизма»', category=classify(title).slug,
                 price=None, image_url=None, event_url=url, date_label=date_label,
+                event_date=day.isoformat(),
             ))
         return events
 
     async def fetch_events(self) -> list[ParsedEvent]:
-        async with httpx.AsyncClient(timeout=20.0, follow_redirects=False) as client:
+        async with guarded_client(self.source_url, timeout=20.0, follow_redirects=False) as client:
             robots = await client.get(f'{self.source_url}/robots.txt')
             robots.raise_for_status()
             policy = RobotFileParser()

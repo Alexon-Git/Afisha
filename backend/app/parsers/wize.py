@@ -1,11 +1,17 @@
 """Parser for wize.ru events."""
+import json
 import re
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from typing import List, Optional
 from bs4 import BeautifulSoup
 import httpx
+from app.parsers.safe_http import guarded_client
+from app.parsers.event_facts import event_location
 from .base import BaseParser, ParsedEvent
+from .source_dates import visible_date
+from ..services.event_classifier import classify
+from zoneinfo import ZoneInfo
 from .event_facts import event_json_ld, event_date_label, visible_ruble_price
 
 
@@ -57,7 +63,8 @@ class WizeParser(BaseParser):
         """Fetch events from wize.ru."""
         events = []
 
-        async with httpx.AsyncClient(
+        async with guarded_client(
+            self.source_url,
             timeout=30.0,
             follow_redirects=True,
             headers={
@@ -95,9 +102,9 @@ class WizeParser(BaseParser):
                         continue
 
             except Exception as e:
+                # An unavailable source must not look like an empty successful run.
                 print(f"Error fetching from wize.ru: {e}")
-                # Don't raise - return empty list if source unavailable
-                pass
+                raise
 
         return events
 
@@ -137,23 +144,26 @@ class WizeParser(BaseParser):
             if not title:
                 return None
 
-            # Try to extract date from JSON-LD or page content
+            # Keep the calendar date separately; JSON-LD clocks can be defaults.
             start_at = None
+            event_date = None
 
-            # Look for JSON-LD structured data
-            json_ld_scripts = soup.find_all('script', type='application/ld+json')
-            for script in json_ld_scripts:
+            start_date = facts.get('startDate')
+            if isinstance(start_date, str):
                 try:
-                    import json
-                    data = json.loads(script.string)
-                    if isinstance(data, dict):
-                        if data.get('@type') == 'Event':
-                            start_date = data.get('startDate')
-                            if start_date:
-                                start_at = self._parse_datetime(start_date)
-                            break
-                except:
+                    event_date = datetime.fromisoformat(start_date.replace('Z', '+00:00')).date().isoformat()
+                except ValueError:
                     pass
+
+            for node in soup.select('main time, main p, main span, article time, article p, article span'):
+                label = node.get_text(' ', strip=True)
+                observed = visible_date(label) if len(label) <= 80 else None
+                if observed:
+                    event_date = observed[0]
+                    if observed[1]:
+                        start_at = datetime.fromisoformat(f'{event_date}T{observed[1]}:00').replace(
+                            tzinfo=ZoneInfo('Asia/Novosibirsk'))
+                    break
 
             return ParsedEvent(
                 source_name=self.source_name,
@@ -162,13 +172,14 @@ class WizeParser(BaseParser):
                 description=description,
                 start_at=start_at,
                 end_at=None,
-                location=None,
+                location=event_location(facts),
                 organizer_name=None,
-                category=None,
+                category=classify(title).slug,
                 price=visible_ruble_price(soup),
                 image_url=image_url,
                 event_url=url,
                 date_label=event_date_label(facts),
+                event_date=event_date,
             )
 
         except Exception as e:

@@ -40,7 +40,7 @@ class EventService:
     _IMAGE_EXTENSIONS = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp"}
     _BASE_DIR = Path(__file__).resolve().parents[1]
     _UPLOAD_DIR = _BASE_DIR / "static" / "uploads"
-    _CRITICAL_FIELDS = {"title", "datetime", "end_at", "location", "organizer_id", "event_url", "source"}
+    _CRITICAL_FIELDS = {"title", "datetime", "time_specified", "end_at", "location", "organizer_id", "event_url", "source"}
 
     def __init__(self, session: Session) -> None:
         self._session = session

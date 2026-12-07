@@ -10,9 +10,10 @@ export function Status({ event }: { event: Event }) {
   return null;
 }
 
-export function EventDate({ value, endAt }: { value: string; endAt?: string | null }) {
-  const date = eventPeriod(value, endAt);
+export function EventDate({ value, endAt, timeSpecified = true }: { value: string; endAt?: string | null; timeSpecified?: boolean }) {
+  const date = eventPeriod(value, endAt, timeSpecified);
   if (!date) return <span>Дата уточняется</span>;
+  if (!timeSpecified) return <span>{date.label} · время уточняется</span>;
   return <time dateTime={value}>{date.label}{date.aware ? ' (Новосибирск)' : ''}</time>;
 }
 
@@ -23,7 +24,7 @@ export function EventGrid({ events }: { events: Event[] }) {
     <a className="poster-link" href={`/events/${event.id}`} tabIndex={-1} aria-hidden="true"><Poster url={event.image_url} title={event.title} /></a>
     <div className="card-body"><CategoryBadge>{event.category?.name || 'Деловое мероприятие'}</CategoryBadge>
       <h3><a href={`/events/${event.id}`}>{event.title}</a></h3>
-      <p className="event-time"><EventDate value={event.datetime} endAt={event.end_at} /></p>
+      <p className="event-time"><EventDate value={event.datetime} endAt={event.end_at} timeSpecified={event.time_specified !== false} /></p>
       <p className="location">{event.location}</p><Status event={event} />
       <div className="card-bottom"><span>{formatEventPrice(event)}</span><a href={`/events/${event.id}`} aria-label={`Подробнее о мероприятии «${event.title}»`}>Подробнее <span aria-hidden="true">↗</span></a></div>
     </div>

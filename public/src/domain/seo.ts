@@ -55,8 +55,10 @@ export function eventJsonLd(event: Event): string | null {
   const page = `${origin}/events/${event.id}`;
   const online = { '@type': 'VirtualLocation', url: externalUrl(event.event_url) || page };
   const place = { '@type': 'Place', name: event.location };
-  const start = novosibirskIso(new Date(date.iso));
-  const endIso = end?.aware && end.iso && Date.parse(end.iso) > Date.parse(date.iso) ? novosibirskIso(new Date(end.iso)) : null;
+  const dateOnly = event.time_specified === false;
+  const startFull = novosibirskIso(new Date(date.iso));
+  const start = dateOnly && startFull ? startFull.slice(0, 10) : startFull;
+  const endIso = dateOnly ? null : end?.aware && end.iso && Date.parse(end.iso) > Date.parse(date.iso) ? novosibirskIso(new Date(end.iso)) : null;
   if (!start) return null;
   const modes = { offline: 'OfflineEventAttendanceMode', online: 'OnlineEventAttendanceMode', mixed: 'MixedEventAttendanceMode' };
   return safeJson({

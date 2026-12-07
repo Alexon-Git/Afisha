@@ -23,6 +23,17 @@ interface ImportedEvent {
   event_date?: string | null;
 }
 
+interface SourceReport {
+  source: string;
+  url: string;
+  found: number;
+  new: number;
+  duplicates: number;
+  without_category: number;
+  error: string | null;
+  seconds?: number;
+}
+
 interface SkippedCard {
   index: number;
   title: string | null;
@@ -34,11 +45,13 @@ interface SkippedCard {
 
 export default function SimpleImportDashboard() {
   const [sources, setSources] = useState<ImportSource[]>([]);
+  const [selectedSources, setSelectedSources] = useState<string[] | null>(null);
   const [events, setEvents] = useState<ImportedEvent[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
   const [skipped, setSkipped] = useState<SkippedCard[]>([]);
+  const [reports, setReports] = useState<SourceReport[]>([]);
   const [reviewedDates, setReviewedDates] = useState<Record<string, { date: string; time: string }>>({});
   const navigate = useNavigate();
 
@@ -67,11 +80,14 @@ export default function SimpleImportDashboard() {
   };
 
   const fetchEvents = async () => {
+    const sourceUrls = selectedSources ?? sources.map(source => source.url);
+    if (sourceUrls.length === 0) return;
     setLoading(true);
     setError('');
     setSuccess('');
     setEvents([]);
     setSkipped([]);
+    setReports([]);
     setReviewedDates({});
 
     try {
@@ -82,6 +98,7 @@ export default function SimpleImportDashboard() {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
+        body: JSON.stringify({ source_urls: sourceUrls }),
       });
 
       if (!response.ok) {
@@ -90,12 +107,30 @@ export default function SimpleImportDashboard() {
 
       const data = await response.json();
       setEvents(data.events);
-      setSuccess(`Найдено ${data.count} новых мероприятий`);
+      const sourceReports: SourceReport[] = Array.isArray(data.sources) ? data.sources : [];
+      setReports(sourceReports);
+      const failed = sourceReports.filter(r => r.error).length;
+      if (sourceReports.length > 0 && failed === sourceReports.length) {
+        setError('Ни один источник не ответил. Подробности ниже.');
+      } else {
+        const partial = failed > 0 ? ` Источников с ошибкой: ${failed} из ${sourceReports.length}.` : '';
+        const empty = data.count === 0 && failed === 0 ? ' Источники ответили, но новых событий нет.' : '';
+        setSuccess(`Найдено ${data.count} новых мероприятий.${partial}${empty}`);
+      }
     } catch (err: any) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
+  };
+
+  const toggleSource = (url: string) => {
+    setSelectedSources(current => {
+      if (current === null) return [url];
+      return current.includes(url) ? current.filter(value => value !== url) : [...current, url];
+    });
+    setEvents([]);
+    setSuccess('');
   };
 
   const removeEvent = (index: number) => {
@@ -198,9 +233,15 @@ export default function SimpleImportDashboard() {
       <div className="bg-white rounded-lg shadow-sm border border-gray-200 p-6 mb-6">
         <h2 className="text-xl font-semibold text-gray-900 mb-4">Источники</h2>
         {sources.length > 0 ? (
+          <>
+          <p className="text-sm text-gray-600 mb-3">Изначально выбраны все. Нажмите на источник, чтобы оставить только его; затем можно добавить другие.</p>
+          <button type="button" onClick={() => { setSelectedSources(null); setEvents([]); setSuccess(''); }}
+            className="text-blue-600 hover:underline mb-4">Выбрать все</button>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
             {sources.map((source, index) => (
-              <div key={index} className="flex items-center p-4 bg-gray-50 rounded-lg">
+              <button type="button" key={source.url || index} aria-pressed={selectedSources === null || selectedSources.includes(source.url)}
+                onClick={() => toggleSource(source.url)} disabled={loading}
+                className={`flex items-center p-4 rounded-lg border text-left ${selectedSources === null || selectedSources.includes(source.url) ? 'bg-blue-50 border-blue-500' : 'bg-gray-50 border-gray-200'}`}>
                 <div className="flex-shrink-0 w-10 h-10 bg-blue-100 rounded-full flex items-center justify-center">
                   <svg className="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M21 12a9 9 0 01-9 9m9-9a9 9 0 00-9-9m9 9H3m9 9a9 9 0 01-9-9m9 9c1.657 0 3-4.03 3-9s-1.343-9-3-9m0 18c-1.657 0-3-4.03-3-9s1.343-9 3-9m-9 9a9 9 0 019-9" />
@@ -210,16 +251,17 @@ export default function SimpleImportDashboard() {
                   <p className="font-medium text-gray-900">{source.name}</p>
                   <p className="text-sm text-gray-500">{source.url}</p>
                 </div>
-              </div>
+              </button>
             ))}
           </div>
+          </>
         ) : (
           <p className="text-gray-500">Источники не найдены</p>
         )}
 
         <button
           onClick={fetchEvents}
-          disabled={loading || sources.length === 0}
+          disabled={loading || sources.length === 0 || selectedSources?.length === 0}
           className="w-full md:w-auto px-6 py-3 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
         >
           {loading ? (
@@ -255,6 +297,44 @@ export default function SimpleImportDashboard() {
       {success && (
         <div className="bg-green-50 border border-green-200 text-green-700 px-4 py-3 rounded-lg mb-6" role="status">
           <p>{success}</p>
+        </div>
+      )}
+
+      {reports.length > 0 && (
+        <div className="mb-6 overflow-x-auto rounded-lg border border-gray-200 bg-white">
+          <table className="min-w-full text-sm">
+            <caption className="px-4 py-2 text-left font-medium text-gray-900">Результат по источникам</caption>
+            <thead className="bg-gray-50 text-left text-gray-600">
+              <tr>
+                <th className="px-4 py-2">Источник</th>
+                <th className="px-4 py-2">Найдено</th>
+                <th className="px-4 py-2">Новых</th>
+                <th className="px-4 py-2">Дубликатов</th>
+                <th className="px-4 py-2">Без категории</th>
+                <th className="px-4 py-2">Время, с</th>
+                <th className="px-4 py-2">Статус</th>
+              </tr>
+            </thead>
+            <tbody>
+              {reports.map(r => (
+                <tr key={r.url} className="border-t border-gray-100">
+                  <td className="px-4 py-2 break-words">{r.source}</td>
+                  <td className="px-4 py-2">{r.found}</td>
+                  <td className="px-4 py-2">{r.new}</td>
+                  <td className="px-4 py-2">{r.duplicates}</td>
+                  <td className="px-4 py-2">{r.without_category}</td>
+                  <td className="px-4 py-2">{r.seconds ?? '—'}</td>
+                  <td className="px-4 py-2">
+                    {r.error
+                      ? <span className="text-red-700" role="alert">Ошибка: {r.error}</span>
+                      : r.found === 0
+                        ? <span className="text-amber-700">Пусто: событий не найдено</span>
+                        : <span className="text-green-700">ОК</span>}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
       )}
 

@@ -71,7 +71,7 @@ chk "after restart: upload" "$(code "${G[@]}" $B$IMG)" 200
 # backend outage (own project only)
 C stop backend >/dev/null 2>&1; sleep 3
 S=$(code "${G[@]}" $B/api/health); chk "backend down: gateway answers 502/504 on API" "$([ "$S" = 502 ] || [ "$S" = 504 ] && echo ok)" ok
-chk "backend down: public page degrades (no crash)" "$(code "${G[@]}" $B/events)" 200
+chk "backend down: public page returns controlled 5xx (no crash page, no 200 with error block)" "$(c=$(code "${G[@]}" $B/events); case $c in 500|503) echo ok;; *) echo $c;; esac)" ok
 chk "backend down: leak check" "$(curl -s "${G[@]}" $B/events | grep -ciE 'traceback|INTERNAL_API_URL|backend:8039')" 0
 C start backend >/dev/null 2>&1; sleep 20
 chk "backend recovered" "$(code "${G[@]}" $B/api/health)" 200

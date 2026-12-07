@@ -1,4 +1,4 @@
-from sqlalchemy import CheckConstraint, Column, DateTime, Enum, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, Enum, Float, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import relationship
 from sqlalchemy import event, inspect
 from ..utils.pricing import SHAPE_SQL, COMPAT_SQL, FIELDS, normalize_pricing, ExactMoney, sqlite_shape, sqlite_compat
@@ -15,6 +15,7 @@ class Event(Base):
     title = Column(String, nullable=False, index=True)
     description = Column(Text, nullable=True)
     datetime = Column(UTCDateTime(), nullable=False, index=True)
+    time_specified = Column(Boolean, nullable=False, default=True, server_default='1')
     end_at = Column(UTCDateTime(), nullable=True)
     location = Column(String, nullable=False)
     image_url = Column(String, nullable=True)

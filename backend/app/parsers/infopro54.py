@@ -6,6 +6,7 @@ from urllib.robotparser import RobotFileParser
 from zoneinfo import ZoneInfo
 
 import httpx
+from app.parsers.safe_http import guarded_client
 from bs4 import BeautifulSoup
 
 from .base import BaseParser, ParsedEvent
@@ -68,7 +69,7 @@ class Infopro54Parser(BaseParser):
 
     async def fetch_events(self) -> list[ParsedEvent]:
         agent = "AfishaEventDiscovery/1.0"
-        async with httpx.AsyncClient(timeout=15, follow_redirects=False,
+        async with guarded_client("https://infopro54.ru", timeout=15, follow_redirects=False,
                                      headers={"User-Agent": agent}) as client:
             robots = await client.get("https://infopro54.ru/robots.txt")
             robots.raise_for_status()

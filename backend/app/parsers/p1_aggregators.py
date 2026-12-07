@@ -7,6 +7,7 @@ from urllib.parse import urljoin, urlparse
 from urllib.robotparser import RobotFileParser
 
 import httpx
+from app.parsers.safe_http import guarded_client
 from bs4 import BeautifulSoup
 
 from .base import BaseParser, ParsedEvent
@@ -80,7 +81,7 @@ class AggregatorParser(BaseParser):
 
     async def fetch_events(self) -> list[ParsedEvent]:
         agent = "AfishaEventDiscovery/1.0"
-        async with httpx.AsyncClient(timeout=15, follow_redirects=False,
+        async with guarded_client(self.source_url, timeout=15, follow_redirects=False,
                                      headers={"User-Agent": agent}) as client:
             robots = await client.get(f"https://{self.host}/robots.txt")
             robots.raise_for_status()

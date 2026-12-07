@@ -57,7 +57,7 @@ export default async function EventPage({ params }: Props) {
       {section && <p><a href={`/events/${section.path}`}>Все мероприятия раздела «{section.short}» →</a></p>}
       {source && <a href={source} target="_blank" rel="noopener noreferrer nofollow">Информация из первоисточника ↗</a>}
     </div><aside className="event-summary" aria-label="Информация о мероприятии">
-      <dl><dt>Дата и время</dt><dd><EventDate value={event.datetime} endAt={event.end_at} /></dd><dt>Место</dt><dd>{event.location}</dd>
+      <dl><dt>Дата и время</dt><dd><EventDate value={event.datetime} endAt={event.end_at} timeSpecified={event.time_specified !== false} /></dd><dt>Место</dt><dd>{event.location}</dd>
         {event.organizer?.name && <><dt>Организатор</dt><dd>{event.organizer.name}</dd></>}
         <dt>Стоимость</dt><dd>{formatEventPrice(event)}</dd>
       </dl><DateNote />

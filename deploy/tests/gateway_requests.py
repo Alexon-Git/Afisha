@@ -88,13 +88,10 @@ class NoRedirect(HTTPRedirectHandler):
     def redirect_request(self, request, response, code, message, headers, new_url):
         return None
 
-try:
-    build_opener(NoRedirect).open('http://nginx:8080/api/events?limit=1')
-except HTTPError as error:
-    assert error.code == 307
-    assert '/api/events/?limit=1' in error.headers['Location']
-else:
-    raise AssertionError('Expected FastAPI slash redirect')
+# List endpoints accept paths without a trailing slash (1b8ab90): no redirect, so no http:// Location.
+# A redirect raises HTTPError here because NoRedirect refuses to follow it.
+response = build_opener(NoRedirect).open('http://nginx:8080/api/events?limit=1')
+assert response.status == 200 and response.headers.get('Location') is None
 assert api(f'/events/{identifier}', 'PUT', {'description':'Updated'}, token)[0] == 200
 assert api(f'/admin/events/{identifier}/publication', 'PATCH', {'publication_status':'draft'}, token)[0] == 200
 assert request('/events/'+str(identifier))[0] == 404

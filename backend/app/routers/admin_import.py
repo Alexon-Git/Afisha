@@ -42,6 +42,10 @@ class CreateEventsRequest(BaseModel):
     events: List[ImportedEventData]
 
 
+class FetchEventsRequest(BaseModel):
+    source_urls: List[str] | None = None
+
+
 @router.get("/sources", response_model=List[ImportSourceResponse])
 async def get_import_sources(
     current_user: User = Depends(get_current_admin_user),
@@ -55,19 +59,29 @@ async def get_import_sources(
 
 @router.post("/fetch")
 async def fetch_events_from_sources(
+    request: FetchEventsRequest | None = None,
     current_user: User = Depends(get_current_admin_user),
     db: Session = Depends(get_db),
 ):
     """Fetch new events from all sources (excluding duplicates)."""
     try:
         service = EventImportService(db)
-        events = await service.fetch_new_events()
+        available = {source['url'] for source in await service.get_sources()}
+        source_urls = request.source_urls if request else None
+        if source_urls is not None and (not source_urls or set(source_urls) - available):
+            raise HTTPException(status_code=422, detail="Выберите доступные источники")
+        events = await service.fetch_new_events(source_urls)
 
+        reports = getattr(service, 'source_reports', [])
         return {
-            "success": True,
+            # Success only if at least one selected source answered without error.
+            "success": not reports or any(r['error'] is None for r in reports),
             "count": len(events),
             "events": events,
+            "sources": reports,
         }
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error fetching events: {str(e)}")
 
