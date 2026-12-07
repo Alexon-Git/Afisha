@@ -11,7 +11,7 @@ from app.models import Event, Organizer
 from app.models.category import Category
 from app.services.event_import_service import EventImportService
 from app.services.event_service import EventService
-from app.services.external_image import ImageFetchError, _public_address
+from app.services.external_image import ImageFetchError, _public_address, _read
 
 
 def card(number, **changes):
@@ -116,3 +116,56 @@ def test_bulk_editorial_partial_results_and_filter(event_api, event_sessions):
     filtered = event_api.get('/admin/events/', params={'publication_status': 'draft'}).json()
     assert all(item['publication_status'] == 'draft' for item in filtered['items'])
     assert event_api.post('/admin/events/bulk', json={'ids': [bad_id], 'action': 'delete'}).status_code == 422
+
+
+def test_external_image_port_and_deadline_refused():
+    import time
+    for url in ('http://example.com:22/x.png', 'https://example.com:8443/x.png'):
+        try:
+            _read(url, time.monotonic() + 5)
+            assert False, 'non-standard port accepted'
+        except ImageFetchError:
+            pass
+    try:
+        _read('https://example.com/x.png', time.monotonic() - 1)
+        assert False, 'expired deadline accepted'
+    except ImageFetchError:
+        pass
+
+
+def test_restore_images_for_existing_drafts(event_api, event_sessions, monkeypatch):
+    with event_sessions.begin() as db:
+        db.add(Event(title='Черновик без фото', datetime=datetime(2027, 1, 21, 3, tzinfo=timezone.utc),
+                     location='Новосибирск', publication_status='draft'))
+    with event_sessions() as db:
+        event_id = db.scalars(select(Event.id).where(Event.title == 'Черновик без фото')).one()
+    monkeypatch.setattr('app.routers.admin_events.save_external_image', lambda _service, _url: '/static/uploads/restored.png')
+    body = {'items': [{'id': event_id, 'image_url': 'https://source.test/p.png'}, {'id': 999999, 'image_url': 'https://source.test/p.png'}]}
+    assert event_api.post('/admin/events/restore-images', json=body).status_code == 422
+    result = event_api.post('/admin/events/restore-images', json={**body, 'image_use_allowed': True}).json()
+    assert result['processed_count'] == 1 and result['skipped_count'] == 1
+    again = event_api.post('/admin/events/restore-images', json={**body, 'image_use_allowed': True}).json()
+    assert again['processed_count'] == 0 and again['results'][0]['reason'] == 'Фото уже есть'
+    with event_sessions() as db:
+        assert len(db.scalars(select(Event).where(Event.title == 'Черновик без фото')).all()) == 1
+        assert db.get(Event, event_id).image_url == '/static/uploads/restored.png'
+
+
+def test_parser_to_public_api_without_time_or_photo(event_api, event_sessions):
+    """Date-only cards without photo reach the public API; repeated bulk publish is a no-op."""
+    created = event_api.post('/admin/import/simple/create', json={'events': [card(6), card(7)]}).json()
+    assert created['created_count'] == 2 and created['published_count'] == 0
+    ids = created['event_ids']
+    public = event_api.get('/events/').json()
+    assert not {item['id'] for item in public['items']} & set(ids)  # drafts stay hidden
+    body = {'ids': ids, 'action': 'publish', 'confirmed': True}
+    result = event_api.post('/admin/events/bulk', json=body).json()
+    assert result['processed_count'] == 2 and result['error_count'] == 0, result
+    public = event_api.get('/events/', params={'limit': 100}).json()
+    shown = {item['id']: item for item in public['items']}
+    assert set(ids) <= set(shown)
+    assert all(shown[i]['image_url'] is None and shown[i]['time_specified'] is False for i in ids)
+    again = event_api.post('/admin/events/bulk', json=body).json()
+    assert again['processed_count'] == 0 and again['skipped_count'] == 2
+    assert event_api.post('/admin/events/bulk', json={'ids': ids, 'action': 'unpublish'}).json()['processed_count'] == 2
+    assert not {i['id'] for i in event_api.get('/events/', params={'limit': 100}).json()['items']} & set(ids)

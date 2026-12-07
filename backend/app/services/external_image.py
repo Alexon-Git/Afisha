@@ -4,6 +4,7 @@ import http.client
 import ipaddress
 import socket
 import ssl
+import time
 from io import BytesIO
 from urllib.parse import urljoin, urlsplit
 
@@ -31,19 +32,27 @@ def _public_address(host: str) -> str:
     return addresses[0][4][0]
 
 
-def _read(url: str) -> tuple[bytes, str | None]:
+def _read(url: str, deadline: float) -> tuple[bytes, str | None]:
     parts = urlsplit(url)
     if parts.scheme not in ('http', 'https') or not parts.hostname or parts.username or parts.password:
         raise ImageFetchError('Некорректный адрес изображения')
     if any(ord(c) < 33 or ord(c) == 127 or c == '\\' for c in url):
         raise ImageFetchError('Некорректный адрес изображения')
-    port = parts.port or (443 if parts.scheme == 'https' else 80)
+    try:
+        port = parts.port or (443 if parts.scheme == 'https' else 80)
+    except ValueError as exc:
+        raise ImageFetchError('Некорректный адрес изображения') from exc
+    if port not in (80, 443):
+        raise ImageFetchError('Разрешены только порты 80 и 443')
+    timeout = min(5, deadline - time.monotonic())
+    if timeout <= 0:
+        raise ImageFetchError('Источник изображения отвечает слишком долго')
     address = _public_address(parts.hostname)
     # Connect to the checked IP, but keep the original host for TLS SNI and certificate validation.
     if parts.scheme == 'https':
-        connection = http.client.HTTPSConnection(parts.hostname, port, timeout=5, context=ssl.create_default_context())
+        connection = http.client.HTTPSConnection(parts.hostname, port, timeout=timeout, context=ssl.create_default_context())
     else:
-        connection = http.client.HTTPConnection(parts.hostname, port, timeout=5)
+        connection = http.client.HTTPConnection(parts.hostname, port, timeout=timeout)
     connection._create_connection = lambda _target, timeout, source_address=None: socket.create_connection((address, port), timeout, source_address)
     try:
         path = (parts.path or '/') + (f'?{parts.query}' if parts.query else '')
@@ -56,10 +65,18 @@ def _read(url: str) -> tuple[bytes, str | None]:
         length = response.getheader('Content-Length')
         if length and length.isdecimal() and int(length) > EventService._MAX_UPLOAD_SIZE:
             raise ImageFetchError('Изображение больше 5 МБ')
-        content = response.read(EventService._MAX_UPLOAD_SIZE + 1)
-        if len(content) > EventService._MAX_UPLOAD_SIZE:
-            raise ImageFetchError('Изображение больше 5 МБ')
-        return content, None
+        chunks, total = [], 0
+        while True:
+            if time.monotonic() > deadline:
+                raise ImageFetchError('Источник изображения отвечает слишком долго')
+            chunk = response.read(65536)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > EventService._MAX_UPLOAD_SIZE:
+                raise ImageFetchError('Изображение больше 5 МБ')
+            chunks.append(chunk)
+        return b''.join(chunks), None
     except (OSError, http.client.HTTPException) as exc:
         raise ImageFetchError('Не удалось загрузить изображение') from exc
     finally:
@@ -68,11 +85,12 @@ def _read(url: str) -> tuple[bytes, str | None]:
 
 def save_external_image(service: EventService, url: str) -> str:
     seen = set()
+    deadline = time.monotonic() + 15  # total budget across redirects and slow reads
     for _ in range(4):
         if url in seen:
             raise ImageFetchError('Циклический редирект изображения')
         seen.add(url)
-        content, redirect = _read(url)
+        content, redirect = _read(url, deadline)
         if redirect:
             url = redirect
             continue

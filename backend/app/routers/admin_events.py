@@ -9,6 +9,7 @@ from ..auth.auth import get_current_admin_user
 from ..dependencies import get_event_service
 from ..schemas.event import Event, EventStatusChange, EventUpdate, PaginatedEvents, PublicationChange
 from ..services.event_service import EventService
+from ..services.external_image import ImageFetchError, save_external_image
 from ..services.exceptions import CategoryNotFoundError, EventNotFoundError, InvalidDateFilterError, PublicationValidationError
 
 router = APIRouter(prefix="/admin/events", tags=["admin-events"],
@@ -73,6 +74,61 @@ def bulk_events(request: BulkEventsRequest, service: EventService = Depends(get_
             service._session.rollback()
             outcome, reason = 'error', 'Не удалось выполнить действие'
         results.append({'id': event_id, 'outcome': outcome, 'reason': reason})
+    return {'processed_count': sum(r['outcome'] == 'processed' for r in results),
+            'skipped_count': sum(r['outcome'] == 'skipped' for r in results),
+            'error_count': sum(r['outcome'] == 'error' for r in results), 'results': results}
+
+
+class RestoreImageItem(BaseModel):
+    id: int = Field(ge=1)
+    image_url: str = Field(min_length=8, max_length=2000)
+
+
+class RestoreImagesRequest(BaseModel):
+    items: list[RestoreImageItem] = Field(min_length=1, max_length=50)
+    image_use_allowed: bool = False
+
+    @model_validator(mode='after')
+    def rights_confirmed(self):
+        if not self.image_use_allowed:
+            raise ValueError('Подтвердите право использовать фото')
+        if len({item.id for item in self.items}) != len(self.items):
+            raise ValueError('Укажите уникальные идентификаторы мероприятий')
+        return self
+
+
+@router.post('/restore-images')
+def restore_images(request: RestoreImagesRequest, service: EventService = Depends(get_event_service)):
+    """Attach editor-approved photos to existing drafts without photo; nothing else is changed."""
+    results = []
+    for entry in request.items:
+        saved = None
+        try:
+            item = service.get_event(entry.id, include_unpublished=True)
+            if item.publication_status.value != 'draft':
+                outcome, reason = 'skipped', 'Фото восстанавливается только у черновиков'
+            elif item.image_url:
+                outcome, reason = 'skipped', 'Фото уже есть'
+            else:
+                saved = save_external_image(service, entry.image_url)
+                locked = service._locked_event(entry.id)
+                if locked.image_url:
+                    raise ImageFetchError('Фото уже добавлено')
+                locked.image_url = saved
+                service._session.commit()
+                saved = None
+                outcome, reason = 'processed', 'Фото восстановлено'
+        except EventNotFoundError:
+            outcome, reason = 'skipped', 'Мероприятие не найдено'
+        except ImageFetchError as exc:
+            service._session.rollback()
+            outcome, reason = 'error', str(exc)
+        except Exception:
+            service._session.rollback()
+            outcome, reason = 'error', 'Не удалось восстановить фото'
+        if saved:
+            service._remove_image(saved)
+        results.append({'id': entry.id, 'outcome': outcome, 'reason': reason})
     return {'processed_count': sum(r['outcome'] == 'processed' for r in results),
             'skipped_count': sum(r['outcome'] == 'skipped' for r in results),
             'error_count': sum(r['outcome'] == 'error' for r in results), 'results': results}
