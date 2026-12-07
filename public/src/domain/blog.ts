@@ -20,10 +20,15 @@ export function pageNumber(value: string | string[] | undefined): number {
 }
 
 export function blogListMetadata(page: number, category?: string): Metadata {
-  // Plain pagination is indexable with a self canonical; category-filtered lists are noindex,follow with canonical to the main list.
+  // Same policy as the catalog: plain pagination is indexable with a self canonical (page 1 = /blog);
+  // a category filter is noindex,follow with a self canonical on its own URL, never a canonical to a page with different content.
+  const query = new URLSearchParams();
+  if (category) query.set('category', category);
+  if (page > 1) query.set('page', String(page));
+  const text = query.toString();
   const deep = page > 1 && !category;
   return pageMetadata(deep ? `Блог для предпринимателей, страница ${page} — Бизнес Афиша` : 'Блог для предпринимателей — Бизнес Афиша',
-    'Статьи о деловых мероприятиях, нетворкинге и развитии бизнеса.', deep ? `/blog?page=${page}` : '/blog', !category, true);
+    'Статьи о деловых мероприятиях, нетворкинге и развитии бизнеса.', text ? `/blog?${text}` : '/blog', !category, true);
 }
 
 export function articleMetadata(article: Article): Metadata {

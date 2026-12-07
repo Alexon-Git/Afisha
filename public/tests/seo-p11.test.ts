@@ -179,11 +179,63 @@ test('catalog canonical and indexing rules', () => {
     [{ category: 'meetings' }, true, false, '/events?category=meetings'], [{ category: 'meetings', page: '2' }, true, false, '/events?category=meetings&page=2'],
     [{ sort: 'desc' }, true, false, '/events?sort=desc'], [{ date: 'today' }, true, false, '/events?date=today'],
     [{ date_to: '2026-12-16', date_from: '2026-12-15', category: 'meetings', sort: 'desc' }, true, false, '/events?date_from=2026-12-15&date_to=2026-12-16&category=meetings&sort=desc'],
-    [{ page: 'abc' }, false, false, '/events'], [{ page: '0' }, false, false, '/events'], [{ foo: '1' }, false, false, '/events'], [{ date: 'yesterday' }, false, false, '/events'],
+    [{ page: 'abc' }, false, false, '/events'], [{ page: '0' }, false, false, '/events'], [{ foo: '1' }, true, true, '/events'], [{ date: 'yesterday' }, false, false, '/events'],
   ];
   for (const [search, valid, index, path] of rows) {
     const seo = catalogSeo(search);
     assert.equal(seo.valid, valid, JSON.stringify(search));
     if (valid) { assert.equal(seo.index, index, JSON.stringify(search)); assert.equal(seo.path, path, JSON.stringify(search)); }
+  }
+});
+
+test('A2: analytics and unknown params neither 404 nor reach the canonical; bad known filters still 404', () => {
+  for (const q of [{ utm_source: 'a', utm_medium: 'b', utm_campaign: 'c' }, { yclid: '1', gclid: '2', ref: 'x', _ga: '2.1' }, { anything: 'goes' }, { foo: ['a', 'b'] }]) {
+    const seo = catalogSeo(q);
+    assert.equal(seo.valid, true, JSON.stringify(q));
+    assert.equal(seo.index, true);
+    assert.equal(seo.path, '/events');
+  }
+  assert.equal(catalogSeo({ ref: 'x', page: '2' }).path, '/events?page=2');
+  assert.equal(catalogSeo({ ref: 'x', category: 'a$b' }).valid, false);
+  assert.equal(catalogSeo({ category: ['a', 'b'] }).valid, false);
+  assert.equal(catalogSeo({ page: '0' }).valid, false);
+});
+
+test('A4: 404 metadata is noindex, has no canonical and its own title/description', async () => {
+  const { notFoundMetadata } = await import('../src/domain/seo.ts');
+  Object.assign(process.env, { SITE_URL: 'https://afisha.example.test', SITE_INDEXING: 'production' });
+  const meta = notFoundMetadata();
+  assert.deepEqual(meta.robots, { index: false, follow: false });
+  assert.equal(meta.alternates, undefined);
+  assert.match(String(meta.title), /не найдена/i);
+  assert.ok(meta.description && !/Находите встречи/.test(meta.description));
+  assert.equal((meta.openGraph as { url?: string }).url, undefined);
+});
+
+test('A1: attendance mode is not inferred from digits alone; registration link is not sameAs', () => {
+  assert.equal(attendanceMode('Зал 5'), null);
+  assert.equal(attendanceMode('Новосибирск, 2026'), null);
+  assert.equal(attendanceMode('Новосибирск, ул. Ленина, 5'), 'offline');
+  assert.equal(attendanceMode('Красный проспект 25'), 'offline');
+  assert.equal(attendanceMode('Онлайн, Zoom'), 'online');
+  Object.assign(process.env, { SITE_URL: 'https://afisha.example.test' });
+  const json = eventJsonLd({ id: 1, title: 'T', description: 'D', datetime: '2026-12-15T10:00:00+07:00', location: 'Новосибирск, ул. Ленина, 5', image_url: null,
+    publication_status: 'published', event_status: 'scheduled', event_url: 'https://reg.example.com/e/1', price: 0 } as unknown as Event);
+  assert.ok(json);
+  assert.equal('sameAs' in JSON.parse(json!), false);
+});
+
+test('A3: blog filters use self canonical + noindex,follow like the catalog', async () => {
+  const { blogListMetadata } = await import('../src/domain/blog.ts');
+  Object.assign(process.env, { SITE_URL: 'https://afisha.example.test', SITE_INDEXING: 'production' });
+  const canonical = (m: { alternates?: unknown }) => (m.alternates as { canonical?: string } | undefined)?.canonical;
+  const rows: [number, string | undefined, boolean, string][] = [
+    [1, undefined, true, '/blog'], [2, undefined, true, '/blog?page=2'],
+    [1, 'news', false, '/blog?category=news'], [3, 'news', false, '/blog?category=news&page=3'],
+  ];
+  for (const [page, category, index, path] of rows) {
+    const meta = blogListMetadata(page, category);
+    assert.equal(canonical(meta), `https://afisha.example.test${path}`, path);
+    assert.deepEqual(meta.robots, { index, follow: true }, path);
   }
 });
