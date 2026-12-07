@@ -248,8 +248,10 @@ class EventService:
         organizer_id = value("organizer_id")
         organizer = self._session.scalar(select(Organizer).where(Organizer.id == organizer_id)
                                          .with_for_update(read=True).execution_options(populate_existing=True)) if organizer_id else None
-        if organizer is None or not organizer.name.strip() or not (organizer.public_contact or "").strip():
-            errors["organizer_id"] = "An existing organizer with name and designated public contact is required"
+        # A verified primary source and a public event/registration link (validated above) are enough:
+        # a missing organizer or public contact is never invented. A referenced organizer must still be valid.
+        if organizer_id and (organizer is None or not organizer.name.strip()):
+            errors["organizer_id"] = "The referenced organizer must exist and have a name"
         if value("verified_at") is None:
             errors["verified_at"] = "Explicit editorial verification is required"
         if errors:

@@ -1,5 +1,6 @@
 """Parser for bizafisha.ru events."""
 import re
+from urllib.parse import urlsplit
 from datetime import datetime
 from zoneinfo import ZoneInfo
 from typing import List, Optional
@@ -154,11 +155,19 @@ class BizafishaParser(BaseParser):
             description = og_desc.get('content', '').strip()
 
         # Try og:image
-        og_image = soup.find('meta', property='og:image')
-        if og_image:
-            image_url = og_image.get('content', '')
-            if image_url and not image_url.startswith('http'):
-                image_url = f"{self.source_url}{image_url}"
+        # The page's own cover photo wins: og:image on this site is the shared SVG logo, not the event photo.
+        frame = soup.select_one('.event-detail-image [style*="--photo-background"]')
+        cover = re.search(r"url\(['\"]?([^'\")]+)", frame.get('style', '')) if frame else None
+        if cover:
+            image_url = cover.group(1)
+        else:
+            og_image = soup.find('meta', property='og:image')
+            if og_image:
+                image_url = og_image.get('content', '')
+                if image_url and not image_url.startswith('http'):
+                    image_url = f"{self.source_url}{image_url}"
+                if urlsplit(image_url).path.lower().endswith('.svg'):
+                    image_url = None  # site logo, not an event photo
 
         # Try to find structured data in page
         date_str = None
@@ -179,7 +188,6 @@ class BizafishaParser(BaseParser):
         # The page states the clock only in its description ("07 Декабрь 2026, 10:00."); the JSON-LD
         # "+00:00" suffix is wrong, so the clock is trusted only if both agree and the city is not foreign.
         if not (observed and observed[1]):
-            import re
             from .geo import classify_city
             ld_start = facts.get('startDate') if isinstance(facts.get('startDate'), str) else ''
             ld_clock = ld_start[11:16] if 'T' in ld_start else None
