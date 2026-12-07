@@ -7,6 +7,8 @@ import { availableLandings, landingForPath, landingIndexable, landingMetadata, l
 import { breadcrumbJsonLd } from '../domain/seo';
 import { EventGrid, DateNote } from './Events';
 import { EmptyState } from './ui';
+import { ArticleLinks, loadArticles } from './ArticleLinks';
+import { LANDING_TEXT, articlesForLanding } from '../domain/interlinking';
 
 /**
  * One loader per request (shared by generateMetadata and the page). API failures are NOT caught: they surface as a real
@@ -48,6 +50,8 @@ export async function LandingView({ path, searchParams }: { path: string; search
   const { landing, available, result } = await load(path, page);
   const category = landing.categorySlug;
   const related = available.filter(item => landing.related.includes(item.path));
+  const articles = await loadArticles(articlesForLanding(landing.path));
+  const text = LANDING_TEXT[landing.path] ?? [];
   const crumbs = breadcrumbJsonLd([{ name: 'Главная', path: '/' }, { name: 'Мероприятия', path: '/events' }, { name: landing.short, path: `/events/${landing.path}` }]);
   return <main id="main" className="shell main">
     <nav className="breadcrumbs" aria-label="Хлебные крошки"><a href="/">Главная</a> / <a href="/events">Мероприятия</a> / <span aria-current="page">{landing.short}</span></nav>
@@ -63,6 +67,8 @@ export async function LandingView({ path, searchParams }: { path: string; search
       <span>Страница {page} из {result.total_pages}</span>
       {page < result.total_pages && <a href={landingPath(landing, page + 1)} rel="next">Далее →</a>}
     </nav>}
+    {text.length > 0 && <section className="description" aria-label="О разделе">{text.map(section => <div key={section.h}><h2>{section.h}</h2>{section.p.map(paragraph => <p key={paragraph}>{paragraph}</p>)}</div>)}</section>}
+    <ArticleLinks articles={articles} />
     <LandingLinks landings={related} heading="Связанные разделы" id="related-heading" />
     {crumbs && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: crumbs }} />}
   </main>;
