@@ -10,6 +10,8 @@ import { landingByCategory } from '../../../domain/landing';
 import { EventDate, Status, DateNote, ApiError } from '../../../components/Events';
 import { Poster } from '../../../components/Poster';
 import { Button, CategoryBadge } from '../../../components/ui';
+import { ArticleLinks, loadArticles } from '../../../components/ArticleLinks';
+import { articlesForLanding } from '../../../domain/interlinking';
 
 export const dynamic = 'force-dynamic';
 type Props = { params: Promise<{ id: string }> };
@@ -48,6 +50,7 @@ export default async function EventPage({ params }: Props) {
   const active = event.event_status === 'scheduled';
   // Link to the thematic section only while its category is active, so the link never leads to a 404.
   const section = event.category?.is_active ? landingByCategory(event.category.slug) : undefined;
+  const articles = section ? await loadArticles(articlesForLanding(section.path), 2) : [];
   return <main id="main" className="shell main detail">
     <a className="back-link" href="/events">← В каталог мероприятий</a>
     <CategoryBadge>{event.category?.name || 'Деловое мероприятие'}</CategoryBadge><h1 className="detail-title">{event.title}</h1>
@@ -63,6 +66,7 @@ export default async function EventPage({ params }: Props) {
       </dl><DateNote />
       {active && url ? <Button href={url} external>Перейти к регистрации ↗</Button> : <p className="notice">{active ? 'Ссылка на регистрацию уточняется.' : 'Регистрация приостановлена. Проверьте актуальную информацию в первоисточнике.'}</p>}
     </aside></div>
+    <ArticleLinks articles={articles} heading="Полезно перед встречей" id="event-articles-heading" />
     {json && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: json }} />}
   </main>;
 }
