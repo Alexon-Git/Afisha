@@ -675,7 +675,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="min-w-full table-fixed divide-y divide-gray-200">
+                <table className="w-full table-fixed divide-y divide-gray-200">
                   <thead className="bg-gray-50">
                     <tr>
                       <th className="px-6 py-3 w-2/5 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
@@ -684,10 +684,10 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
                       <th className="px-6 py-3 w-1/4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                         Место
                       </th>
-                      <th className="px-6 py-3 w-1/4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      <th className="px-6 py-3 w-1/5 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                         Категория
                       </th>
-                      <th className="px-6 py-3 w-1/6 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      <th className="px-6 py-3 w-[15%] text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
                         Действия
                       </th>
                     </tr>
@@ -696,17 +696,17 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
                     {events.map((event) => (
                       <tr key={event.id} className="hover:bg-gray-50">
                         <td className="px-6 py-4 whitespace-nowrap">
-                          <div className="flex items-center">
+                          <div className="flex min-w-0 items-center">
                             {event.image_url && (
                               <img
-                                className="h-12 w-12 rounded-lg object-cover mr-4"
+                                className="h-12 w-12 shrink-0 rounded-lg object-cover mr-4"
                                 src={event.image_url}
                                 alt={event.title}
                               />
                             )}
-                            <div>
+                            <div className="min-w-0">
                               <div className="text-sm font-medium text-gray-900">
-                                {event.title}
+                                <span className="block truncate" title={event.title}>{event.title}</span>
                                 <div className="text-xs text-gray-500">
                                   {instantToEventInput(event.datetime).replace('T', ' ')} · Asia/Novosibirsk
                                 </div>

@@ -935,3 +935,7 @@ Frontend передаёт `source_urls` в `/admin/import/simple/fetch`, backend
 ## 2026-12-06 — управляемая индексация публичного сайта (ветка feature/public-seo-indexing, не влита)
 
 Статический X-Robots-Tag удалён из public/vercel.json; заголовок выставляет runtime src/proxy.ts по indexingAllowed() (src/domain/safety.ts), общему для meta robots, robots.txt и sitemap. Индексация открыта только при валидном HTTPS SITE_URL, SITE_INDEXING=production, SITE_NOINDEX!=1 и VERCEL_ENV отсутствует или production; иначе noindex, nofollow, noarchive, robots Disallow, sitemap 503. Тест rewrites в vercel-demo.test.ts обновлён под правило /api/:path*/. Проверено локально: npm test 47/47, typecheck, build, smoke (заголовки в режимах без SITE_URL, production, SITE_NOINDEX=1, VERCEL_ENV=preview). Не проверено: Vercel (применение proxy и отсутствие старого заголовка после deploy), admin-SPA /admin под proxy, browser QA, индексация поисковиками. Deploy не выполнялся. На production нужно задать SITE_URL и SITE_INDEXING=production и проверить заголовки командами из public/README.md.
+
+## 2026-12-07 — таблица мероприятий админки
+
+Исправлена ширина столбцов и обрезка длинных названий с подсказкой в frontend/src/pages/AdminDashboard.tsx. Frontend npm run build прошёл в рабочей ветке с тем же изменением; браузерная проверка не проводилась. Незавершённые правки парсеров остались в отдельном рабочем дереве.
