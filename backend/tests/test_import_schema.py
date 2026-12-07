@@ -69,7 +69,7 @@ def import_database(request, tmp_path_factory):
                     assert all(row['end_at'] is None for row in rows)
                     rows = [{k: v for k, v in row.items() if k not in {'end_at','price_kind','price_amount','price_max','currency','time_specified'}} for row in rows]
                 assert rows == before[t]
-                assert repr(([col for col in inspect(c).get_columns(t) if not (t == "events" and col["name"] in {"end_at","price_kind","price_amount","price_max","currency","time_specified"})], inspect(c).get_indexes(t), inspect(c).get_foreign_keys(t))) == structure[t]
+                assert repr(([col for col in inspect(c).get_columns(t) if not (t == "events" and col["name"] in {"end_at","price_kind","price_amount","price_max","currency","time_specified"})], [i for i in inspect(c).get_indexes(t) if i['name'] != 'uq_organizers_name_ci'], inspect(c).get_foreign_keys(t))) == structure[t]
             assert compare_metadata(MigrationContext.configure(c, opts={'compare_type': True, 'compare_server_default': True}), Base.metadata) == []
             for t in NEW:
                 assert c.execute(text(f'SELECT count(*) FROM {t}')).scalar() == 0
