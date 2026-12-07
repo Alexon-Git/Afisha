@@ -4,6 +4,7 @@ import time
 from typing import List, Dict, Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from datetime import date, datetime, timezone, timedelta
+from app.parsers.geo import classify_city
 from zoneinfo import ZoneInfo
 from sqlalchemy.orm import Session
 from sqlalchemy import select, func
@@ -82,6 +83,10 @@ class EventImportService:
                 continue
             report['found'] = len(events)
             for parsed_event in events:
+                city = classify_city(parsed_event.location, parsed_event.title)
+                if city == 'other':  # explicitly outside Novosibirsk; unknown city is kept for review
+                    report['excluded_geo'] = report.get('excluded_geo', 0) + 1
+                    continue
                 url = canonical_url(parsed_event.event_url or parsed_event.source_url)
                 key = (self._normalize_title(parsed_event.title),
                        parsed_event.start_at.date() if parsed_event.start_at else None)
@@ -89,6 +94,7 @@ class EventImportService:
                     report['duplicates'] += 1
                     continue
                 data = parsed_event.to_dict()
+                data['city_status'] = city
                 data['category'] = classify(parsed_event.title, parsed_event.category).slug
                 report['new'] += 1
                 report['without_category'] += data['category'] is None

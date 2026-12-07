@@ -21,6 +21,7 @@ interface ImportedEvent {
   event_url: string | null;
   date_label?: string | null;
   event_date?: string | null;
+  city_status?: string | null;
 }
 
 interface SourceReport {
@@ -32,6 +33,7 @@ interface SourceReport {
   without_category: number;
   error: string | null;
   seconds?: number;
+  excluded_geo?: number;
 }
 
 interface SkippedCard {
@@ -113,9 +115,11 @@ export default function SimpleImportDashboard() {
       if (sourceReports.length > 0 && failed === sourceReports.length) {
         setError('Ни один источник не ответил. Подробности ниже.');
       } else {
+        const excludedGeo = sourceReports.reduce((total, r) => total + (r.excluded_geo || 0), 0);
+        const geo = excludedGeo ? ` Исключено как проходящих вне Новосибирска: ${excludedGeo}.` : '';
         const partial = failed > 0 ? ` Источников с ошибкой: ${failed} из ${sourceReports.length}.` : '';
         const empty = data.count === 0 && failed === 0 ? ' Источники ответили, но новых событий нет.' : '';
-        setSuccess(`Найдено ${data.count} новых мероприятий.${partial}${empty}`);
+        setSuccess(`Найдено ${data.count} новых мероприятий.${partial}${empty}${geo}`);
       }
     } catch (err: any) {
       setError(err.message);
@@ -141,11 +145,14 @@ export default function SimpleImportDashboard() {
     const readyEvents = events.flatMap(event => {
       if (event.start_at) return [event];
       const reviewed = reviewedDates[event.source_url];
-      if (!event.event_date || !reviewed?.time || !reviewed.date) return [];
-      return [{ ...event, start_at: `${reviewed.date}T${reviewed.time}:00+07:00` }];
+      const day = reviewed?.date || event.event_date;
+      if (!day) return [];
+      // Time is optional: without it the card is saved date-only (time_specified=false).
+      if (reviewed?.time) return [{ ...event, event_date: day, start_at: `${day}T${reviewed.time}:00+07:00` }];
+      return [{ ...event, event_date: day }];
     });
     if (readyEvents.length === 0) {
-      setError('Уточните время у организатора и заполните его на карточке');
+      setError('Нет карточек для добавления: у них не указана дата мероприятия');
       return;
     }
 
@@ -214,8 +221,7 @@ export default function SimpleImportDashboard() {
     return `${price} ₽`;
   };
 
-  const readyCount = events.filter(event => event.start_at ||
-    (event.event_date && reviewedDates[event.source_url]?.date && reviewedDates[event.source_url]?.time)).length;
+  const readyCount = events.filter(event => event.start_at || event.event_date).length;
 
   return (
     <div className="container mx-auto px-4 py-8 max-w-7xl">
@@ -422,6 +428,12 @@ export default function SimpleImportDashboard() {
                     )}
                   </div>
 
+                  {event.city_status === 'unknown' && (
+                    <p className="text-xs text-amber-700 mb-2">
+                      Город не указан на источнике: проверьте, что мероприятие проходит в Новосибирске.
+                    </p>
+                  )}
+
                   {/* Action Button */}
                   <div>
                     <a
@@ -443,7 +455,7 @@ export default function SimpleImportDashboard() {
                     {!event.start_at && (
                       event.event_date ? (
                         <div className="mb-3 rounded bg-amber-50 p-3 text-sm text-gray-800">
-                          <p className="mb-2">Сверьте дату и время у организатора. Время Новосибирска.</p>
+                          <p className="mb-2">Время на источнике не указано: карточка будет добавлена только с датой. Если время известно, укажите его (Новосибирск).</p>
                           <div className="flex gap-2">
                             <label className="flex-1">Дата
                               <input type="date" value={reviewedDates[event.source_url]?.date || event.event_date}
@@ -463,7 +475,7 @@ export default function SimpleImportDashboard() {
                         </div>
                       ) : (
                         <p className="text-xs text-amber-700 mb-2">
-                          Точное время не указано. Добавьте событие вручную после проверки.
+                          Заблокировано: на источнике не найдена дата мероприятия. Добавьте событие вручную.
                         </p>
                       )
                     )}
