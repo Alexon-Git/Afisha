@@ -176,6 +176,21 @@ class BizafishaParser(BaseParser):
                 observed = visible_date(label)
                 if observed:
                     break
+        # The page states the clock only in its description ("07 Декабрь 2026, 10:00."); the JSON-LD
+        # "+00:00" suffix is wrong, so the clock is trusted only if both agree and the city is not foreign.
+        if not (observed and observed[1]):
+            import re
+            from .geo import classify_city
+            ld_start = facts.get('startDate') if isinstance(facts.get('startDate'), str) else ''
+            ld_clock = ld_start[11:16] if 'T' in ld_start else None
+            if classify_city(location, None) != 'other':
+                meta = soup.find('meta', attrs={'name': 'description'})
+                for sentence in re.split(r'\.\s', (meta.get('content') if meta else '') or ''):
+                    found = visible_date(sentence)
+                    if (found and found[1] and found[1] == ld_clock
+                            and (not observed or found[0] == observed[0])):
+                        observed = found
+                        break
         event_date = observed[0] if observed else None
         start_at = (datetime.fromisoformat(f'{event_date}T{observed[1]}:00').replace(
             tzinfo=ZoneInfo('Asia/Novosibirsk')) if observed and observed[1] else None)
