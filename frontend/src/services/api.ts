@@ -70,6 +70,7 @@ export interface Event {
   title: string;
   description?: string;
   datetime: string;
+  time_specified?: boolean;
   end_at?: string | null;
   location: string;
   image_url?: string | null;
@@ -113,6 +114,7 @@ export interface EventCreate {
   title: string;
   description?: string;
   datetime: string;
+  time_specified?: boolean;
   end_at?: string | null;
   location: string;
   image_url?: string | null;
@@ -135,6 +137,7 @@ export interface EventUpdate {
   title?: string;
   description?: string;
   datetime?: string;
+  time_specified?: boolean;
   end_at?: string | null;
   location?: string;
   image_url?: string | null;
@@ -170,8 +173,11 @@ export interface TokenResponse {
 }
 
 export const eventsApi = {
-  getAdminAll: (page = 1, limit = 50) =>
-    api.get<PaginatedEventsResponse>('/admin/events/', { params: { page, limit } }),
+  getAdminAll: (page = 1, limit = 50, publication_status?: PublicationStatus | '') =>
+    api.get<PaginatedEventsResponse>('/admin/events/', { params: { page, limit, ...(publication_status ? { publication_status } : {}) } }),
+  bulk: (ids: number[], action: 'publish' | 'unpublish' | 'category' | 'delete', category_id?: number, confirmed = false) =>
+    api.post<{ processed_count: number; skipped_count: number; error_count: number; results: { id: number; outcome: string; reason: string }[] }>(
+      '/admin/events/bulk', { ids, action, category_id, confirmed }),
   getAdminById: (id: number) => api.get<Event>(`/admin/events/${id}`),
   verify: (id: number) => api.post<Event>(`/admin/events/${id}/verify`),
   changePublication: (id: number, publication_status: 'draft' | 'published' | 'archived') =>

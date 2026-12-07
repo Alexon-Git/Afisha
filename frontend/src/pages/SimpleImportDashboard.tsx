@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { categoriesApi, Category } from '../services/api';
 
 interface ImportSource {
   name: string;
@@ -18,6 +19,12 @@ interface ImportedEvent {
   category: string | null;
   price: number | null;
   image_url: string | null;
+  image_use_allowed?: boolean;
+  city_confirmed?: boolean;
+  offtopic_confirmed?: boolean;
+  category_id?: number | null;
+  category_warning?: string | null;
+  organizer_public_contact?: string | null;
   event_url: string | null;
   date_label?: string | null;
   event_date?: string | null;
@@ -57,10 +64,20 @@ export default function SimpleImportDashboard() {
   const [skipped, setSkipped] = useState<SkippedCard[]>([]);
   const [reports, setReports] = useState<SourceReport[]>([]);
   const [reviewedDates, setReviewedDates] = useState<Record<string, { date: string; time: string }>>({});
+  const [selected, setSelected] = useState<string[]>([]);
+  const [imageRights, setImageRights] = useState<string[]>([]);
+  const [unavailableImages, setUnavailableImages] = useState<string[]>([]);
+  const [categoryOverrides, setCategoryOverrides] = useState<Record<string, number | null>>({});
+  const [contacts, setContacts] = useState<Record<string, string>>({});
+  const [locations, setLocations] = useState<Record<string, string>>({});
+  const [confirmedCities, setConfirmedCities] = useState<string[]>([]);
+  const [confirmedTopics, setConfirmedTopics] = useState<string[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const navigate = useNavigate();
 
   useEffect(() => {
     fetchSources();
+    categoriesApi.getAll().then(({ data }) => setCategories(data)).catch(() => setError('Не удалось загрузить категории'));
   }, []);
 
   const fetchSources = async () => {
@@ -93,6 +110,14 @@ export default function SimpleImportDashboard() {
     setSkipped([]);
     setReports([]);
     setReviewedDates({});
+    setSelected([]);
+    setImageRights([]);
+    setUnavailableImages([]);
+    setCategoryOverrides({});
+    setContacts({});
+    setLocations({});
+    setConfirmedCities([]);
+    setConfirmedTopics([]);
 
     try {
       const token = localStorage.getItem('access_token');
@@ -140,11 +165,15 @@ export default function SimpleImportDashboard() {
   };
 
   const removeEvent = (index: number) => {
+    const key = events[index]?.event_url || events[index]?.source_url;
+    setSelected(current => current.filter(value => value !== key));
     setEvents(current => current.filter((_, i) => i !== index));
   };
 
-  const createEvents = async () => {
-    const readyEvents = events.flatMap(event => {
+  const eventKey = (event: ImportedEvent) => event.event_url || event.source_url;
+  const ready = (event: ImportedEvent) => !!(event.start_at || reviewedDates[event.source_url]?.date || event.event_date);
+  const createEvents = async (publish = false) => {
+    const readyEvents = events.filter(event => selected.includes(eventKey(event))).flatMap(event => {
       if (event.start_at) return [event];
       const reviewed = reviewedDates[event.source_url];
       const day = reviewed?.date || event.event_date;
@@ -157,6 +186,7 @@ export default function SimpleImportDashboard() {
       setError('Нет карточек для добавления: у них не указана дата мероприятия');
       return;
     }
+    if (publish && !window.confirm(`Опубликовать ${readyEvents.length} выбранных мероприятий? Проверьте даты, место, категорию, дубликаты и права на фото.`)) return;
 
     setLoading(true);
     setError('');
@@ -171,7 +201,19 @@ export default function SimpleImportDashboard() {
           'Authorization': `Bearer ${token}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ events: readyEvents }),
+        body: JSON.stringify({
+          events: readyEvents.map(event => ({ ...event,
+            category_id: Object.prototype.hasOwnProperty.call(categoryOverrides, eventKey(event))
+              ? categoryOverrides[eventKey(event)] : event.category_id ?? null,
+            category_selected: Object.prototype.hasOwnProperty.call(categoryOverrides, eventKey(event)),
+            image_use_allowed: imageRights.includes(eventKey(event)),
+            organizer_public_contact: contacts[eventKey(event)] || null,
+            location: locations[eventKey(event)] ?? event.location,
+            city_confirmed: confirmedCities.includes(eventKey(event)),
+            offtopic_confirmed: confirmedTopics.includes(eventKey(event)),
+          })),
+          publish, confirm_publish: publish,
+        }),
       });
 
       if (!response.ok) {
@@ -181,15 +223,15 @@ export default function SimpleImportDashboard() {
       const data = await response.json();
       const createdUrls = new Set<string>(data.created_source_urls || []);
       setEvents(current => current.filter(event => !createdUrls.has(event.event_url || event.source_url)));
-      setSuccess(`Создано ${data.created_count} мероприятий как черновики`);
+      setSuccess(`Создано: ${data.created_count}. Опубликовано: ${data.published_count || 0}. Пропущено: ${data.skipped_count || 0}. Ошибок публикации: ${data.publication_errors?.length || 0}.`);
       const skippedCards: SkippedCard[] = Array.isArray(data.skipped) ? data.skipped : [];
-      setSkipped(skippedCards);
-      if (data.skipped_count) {
-        setError(`Не добавлено мероприятий: ${data.skipped_count}. Карточки остались в списке; причины указаны ниже.`);
+      setSkipped([...skippedCards, ...(data.publication_errors || []), ...(data.warnings || [])]);
+      if (data.skipped_count || data.publication_errors?.length || data.warnings?.length) {
+        setError('Часть карточек требует внимания. Подробности ниже. Неопубликованные созданные карточки сохранены как черновики.');
       }
 
       // Redirect to events list after a delay
-      if (!data.skipped_count && readyEvents.length === events.length) {
+      if (!data.skipped_count && !data.publication_errors?.length && readyEvents.length === events.length) {
         setTimeout(() => {
           navigate('/events');
         }, 2000);
@@ -223,7 +265,8 @@ export default function SimpleImportDashboard() {
     return `${price} ₽`;
   };
 
-  const readyCount = events.filter(event => event.start_at || event.event_date).length;
+  const readyCount = events.filter(ready).length;
+  const selectedReadyCount = events.filter(event => selected.includes(eventKey(event)) && ready(event)).length;
 
   return (
     <div className="container mx-auto px-4 py-8 max-w-7xl">
@@ -353,7 +396,12 @@ export default function SimpleImportDashboard() {
             <h2 className="text-xl font-semibold text-gray-900">
               Найдено мероприятий: {events.length}
             </h2>
-            <div className="text-sm text-gray-600">Удалите мероприятия, которые не нужно добавлять</div>
+            <label className="text-sm text-gray-700 flex items-center gap-2">
+              <input type="checkbox" aria-label="Выбрать все подходящие мероприятия"
+                checked={readyCount > 0 && selectedReadyCount === readyCount}
+                onChange={e => setSelected(e.target.checked ? events.filter(ready).map(eventKey) : [])} />
+              Выбрать все подходящие · выбрано {selectedReadyCount} из {readyCount}
+            </label>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-6">
@@ -363,20 +411,27 @@ export default function SimpleImportDashboard() {
                 className="bg-white rounded-lg shadow-sm border border-gray-200"
               >
                 {/* Event Image */}
-                {event.image_url && (
+                {event.image_url && !unavailableImages.includes(eventKey(event)) && (
                   <div className="relative h-48 bg-gray-200 rounded-t-lg overflow-hidden">
                     <img
                       src={event.image_url}
                       alt={event.title}
                       className="w-full h-full object-cover"
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).style.display = 'none';
+                      onError={() => {
+                        setUnavailableImages(current => [...current, eventKey(event)]);
                       }}
                     />
                   </div>
                 )}
 
                 <div className="p-4">
+                  <label className="flex items-center gap-2 text-sm text-gray-700 mb-3">
+                    <input type="checkbox" aria-label={`Выбрать ${event.title}`} checked={selected.includes(eventKey(event))}
+                      disabled={!ready(event) || loading}
+                      onChange={e => setSelected(current => e.target.checked
+                        ? [...current, eventKey(event)] : current.filter(value => value !== eventKey(event)))} />
+                    Добавить это мероприятие
+                  </label>
                   {/* Source Badge */}
                   <span className="inline-block px-2 py-1 text-xs font-medium text-blue-700 bg-blue-100 rounded-full mb-2">
                     {event.source_name}
@@ -435,12 +490,29 @@ export default function SimpleImportDashboard() {
                       Город не указан на источнике: проверьте, что мероприятие проходит в Новосибирске.
                     </p>
                   )}
+                  <label className="block text-sm text-gray-700 mb-3">Место проведения
+                    <input className="input-field mt-1" value={locations[eventKey(event)] ?? event.location ?? ''}
+                      onChange={e => setLocations(current => ({ ...current, [eventKey(event)]: e.target.value }))}
+                      placeholder="Укажите место, если оно подтверждено" />
+                  </label>
+                  {event.city_status === 'unknown' && <label className="flex gap-2 text-sm text-gray-700 mb-3">
+                    <input type="checkbox" checked={confirmedCities.includes(eventKey(event))}
+                      onChange={e => setConfirmedCities(current => e.target.checked
+                        ? [...current, eventKey(event)] : current.filter(value => value !== eventKey(event)))} />
+                    Подтверждаю, что место находится в Новосибирске
+                  </label>}
 
                   {event.offtopic_reason && (
                     <p className="text-xs text-amber-700 mb-2">
                       {event.offtopic_reason}. Проверьте перед добавлением.
                     </p>
                   )}
+                  {event.offtopic_reason && <label className="flex gap-2 text-sm text-gray-700 mb-3">
+                    <input type="checkbox" checked={confirmedTopics.includes(eventKey(event))}
+                      onChange={e => setConfirmedTopics(current => e.target.checked
+                        ? [...current, eventKey(event)] : current.filter(value => value !== eventKey(event)))} />
+                    Подтверждаю соответствие тематике каталога
+                  </label>}
 
                   {!!event.possible_duplicates?.length && (
                     <div className="text-xs text-amber-700 mb-2">
@@ -460,6 +532,30 @@ export default function SimpleImportDashboard() {
                       </ul>
                     </div>
                   )}
+
+                  {event.category_warning && <p className="text-xs text-amber-700 mb-2">{event.category_warning}</p>}
+                  <label className="block text-sm text-gray-700 mb-3">Категория
+                    <select className="input-field mt-1" value={Object.prototype.hasOwnProperty.call(categoryOverrides, eventKey(event))
+                      ? categoryOverrides[eventKey(event)] ?? '' : event.category_id ?? ''}
+                      onChange={e => setCategoryOverrides(current => ({ ...current, [eventKey(event)]: e.target.value ? Number(e.target.value) : null }))}>
+                      <option value="">Не назначена</option>
+                      {categories.filter(category => category.is_active).map(category =>
+                        <option key={category.id} value={category.id}>{category.name}</option>)}
+                    </select>
+                  </label>
+                  {event.image_url && <label className="flex gap-2 text-sm text-gray-700 mb-3">
+                    <input type="checkbox" checked={imageRights.includes(eventKey(event))}
+                      onChange={e => setImageRights(current => e.target.checked
+                        ? [...current, eventKey(event)] : current.filter(value => value !== eventKey(event)))} />
+                    Подтверждаю право использовать фото. Иначе будет placeholder.
+                  </label>}
+                  {unavailableImages.includes(eventKey(event)) && <p className="text-xs text-amber-700 mb-3">Фото недоступно; при импорте будет использован placeholder.</p>}
+                  <label className="block text-sm text-gray-700 mb-3">Публичный контакт организатора для публикации
+                    <input className="input-field mt-1" type="text" value={contacts[eventKey(event)] || ''}
+                      onChange={e => setContacts(current => ({ ...current, [eventKey(event)]: e.target.value }))}
+                      placeholder="Укажите подтверждённый контакт, если его нет в базе" />
+                  </label>
+                  {!event.organizer_name && <p className="text-xs text-amber-700 mb-3">Организатор не определён: публикация потребует указать его в черновике.</p>}
 
                   {/* Action Button */}
                   <div>
@@ -524,19 +620,16 @@ export default function SimpleImportDashboard() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-lg font-semibold text-gray-900">
-                  Готово к добавлению: {readyCount} из {events.length}
+                  Выбрано: {selectedReadyCount} из {readyCount} подходящих
                 </p>
                 <p className="text-sm text-gray-600 mt-1">
-                  Мероприятия будут добавлены как черновики для дальнейшей проверки
+                  Публикация требует подтверждения и проверяется сервером для каждой карточки.
                 </p>
               </div>
-              <button
-                onClick={createEvents}
-                disabled={loading || readyCount === 0}
-                className="px-8 py-3 bg-green-600 text-white font-medium rounded-lg hover:bg-green-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors"
-              >
-                Добавить оставшиеся мероприятия
-              </button>
+              <div className="flex flex-wrap gap-2">
+                <button onClick={() => createEvents(false)} disabled={loading || selectedReadyCount === 0} className="btn-secondary disabled:opacity-50">Сохранить выбранные как черновики</button>
+                <button onClick={() => createEvents(true)} disabled={loading || selectedReadyCount === 0} className="btn-primary disabled:opacity-50">Опубликовать выбранные</button>
+              </div>
             </div>
           </div>
         </>

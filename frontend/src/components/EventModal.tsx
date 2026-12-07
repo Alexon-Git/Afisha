@@ -92,7 +92,7 @@ const EventModal: React.FC<EventModalProps> = ({ event, onClose }) => {
             
             <div className="flex items-center space-x-3 text-gray-600">
               <Clock className="h-5 w-5 text-primary-600" />
-              <span>{time}</span>
+              <span>{event.time_specified === false ? 'Время уточняется' : time}</span>
             </div>
             
             <div className="flex items-center space-x-3 text-gray-600">
