@@ -271,7 +271,8 @@ try {
   const landingHome = await html(base, '/');
   assert.equal((landingHome.match(/<h1[ >]/g) || []).length, 1);
   assert.match(landingHome, /<h1[^>]*>Бизнес-мероприятия Новосибирска<\/h1>/);
-  assert.match(landingHome, /Хорошие встречи двигают бизнес\./);
+  assert.match(landingHome, /Афиша города/);
+  assert.match(landingHome, /Весь бизнес-движ города здесь/);
   assert.match(landingHome, /<title>Бизнес-мероприятия Новосибирска — Бизнес Афиша<\/title>/);
   assert.match(landingHome, /href="\/events\/conferences"/);
   assert.doesNotMatch(landingHome, /href="\/events\/(forums|business-breakfasts|workshops)"/);
