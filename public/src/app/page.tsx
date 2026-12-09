@@ -33,8 +33,7 @@ export default async function HomePage() {
   return <main id="main" className="shell main home-v2">
     <h1 className="home-seo-title">Бизнес-мероприятия Новосибирска</h1>
     <HomeAdCarousel events={featured} />
-    <section className="calendar-panel" aria-labelledby="calendar-heading"><div className="section-heading"><div><p className="eyebrow">Планируйте встречи</p><h2 id="calendar-heading">Календарь мероприятий</h2></div></div><DateScroller /></section>
-    <HomeDiscovery categories={allCategories} />
+    <section className="calendar-panel" aria-labelledby="calendar-heading"><div className="section-heading"><div><p className="eyebrow">Планируйте встречи</p><h2 id="calendar-heading">Календарь мероприятий</h2></div></div><DateScroller /><HomeDiscovery categories={allCategories} /></section>
     <section className="home-events" aria-labelledby="events-heading"><div className="section-heading"><div><p className="eyebrow">Ближайшие мероприятия</p><h2 id="events-heading">Афиша города</h2></div><a href="/events">Весь каталог →</a></div>
       <DateNote />{content}<LandingLinks landings={landings} />
     </section>

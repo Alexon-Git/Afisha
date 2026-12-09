@@ -363,7 +363,7 @@ dd { margin: var(--space-1) 0 0; font-size: 18px; overflow-wrap: anywhere; }
 .home-carousel-dots button::after { content: ''; display: block; height: 5px; border-radius: 3px; background: rgba(255,255,255,.5); }
 .home-carousel-dots button.active::after { background: #fff; }
 
-.category-strip { min-width: 0; margin-bottom: 22px; }
+.category-strip { min-width: 0; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--color-border); }
 .category-strip-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 9px; font-size: 14px; font-weight: 700; }
 .category-scroll { min-width: 44px; padding: 5px 10px; min-height: 36px; background: var(--color-surface); color: var(--color-primary); border-color: var(--color-border); }
 .category-rail { display: flex; flex-wrap: nowrap; gap: 9px; max-width: 100%; overflow-x: auto; overflow-y: hidden; overscroll-behavior-inline: contain; scroll-snap-type: x proximity; scrollbar-width: thin; padding: 2px 2px 10px; touch-action: pan-x; }
