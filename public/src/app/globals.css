@@ -303,3 +303,33 @@ dd { margin: var(--space-1) 0 0; font-size: 18px; overflow-wrap: anywhere; }
 /* Home: SEO H1 plus the brand slogan kept as a prominent line */
 .hero h1 { font-size: clamp(32px, 5vw, 56px); }
 .hero .slogan { margin: 0 0 var(--space-4); font-size: clamp(22px, 3.4vw, 34px); font-weight: 700; line-height: 1.25; color: var(--color-primary); }
+
+/* Home discovery extends the existing calendar without changing its controls. */
+.discovery { padding: clamp(20px, 4vw, 36px); margin-block: 36px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card); box-shadow: var(--shadow-card); }
+.discovery-search { display: block; margin-top: 24px; font-size: 14px; font-weight: 650; }
+.discovery-search input { display: block; width: 100%; min-height: 50px; margin-top: 8px; padding: 10px 15px; border: 1px solid var(--color-border); border-radius: var(--radius-control); }
+.discovery fieldset { border: 0; padding: 0; margin: 24px 0 0; }
+.discovery legend { font-weight: 700; margin-bottom: 10px; }
+.discovery-chips { display: flex; flex-wrap: wrap; gap: 9px; }
+.discovery-chips button { min-height: 44px; padding: 8px 16px; border-radius: var(--radius-pill); color: var(--color-text); background: var(--color-surface-muted); border-color: var(--color-border); font-size: 14px; }
+.discovery-chips button:hover { color: var(--color-primary); background: var(--color-primary-soft); }
+.discovery-chips button.selected { color: #fff; background: var(--color-primary); border-color: var(--color-primary); }
+.free-choice { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; margin-top: 25px; font-weight: 650; }
+.free-choice input { width: 20px; height: 20px; accent-color: var(--color-primary); }
+.preview-tag { display: inline-flex; padding: 3px 9px; color: var(--color-primary); background: var(--color-primary-soft); border-radius: var(--radius-pill); font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; vertical-align: middle; }
+.discovery-note { color: var(--color-text-muted); margin: 18px 0 0; }
+.discovery-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+.ad-carousel { display: flex; justify-content: space-between; gap: 20px; min-height: 260px; margin: 38px 0 48px; padding: clamp(26px, 5vw, 48px); border-radius: var(--radius-panel); background: linear-gradient(120deg, #e8e5ff, #f8f7ff 62%, #fff); border: 1px dashed #b5adea; }
+.ad-carousel-content { max-width: 700px; }
+.ad-carousel .eyebrow { margin-top: 22px; }
+.ad-carousel h2 { margin-top: 6px; }
+.ad-carousel p:not(.eyebrow) { color: var(--color-text-muted); }
+.ad-carousel a { color: var(--color-primary); font-weight: 650; }
+.ad-carousel-count { align-self: end; white-space: nowrap; color: var(--color-text-muted); font-size: 13px; }
+.ad-carousel-controls { display: flex; align-items: end; align-self: end; gap: 8px; white-space: nowrap; color: var(--color-text-muted); font-size: 13px; }
+.ad-carousel-controls button { min-width: 44px; padding: 8px; }
+.telegram-panel { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px; padding: clamp(26px, 5vw, 48px); margin-block: 42px; border-radius: var(--radius-panel); background: var(--color-primary-soft); }
+.telegram-panel h2 { margin-top: 14px; }
+.telegram-panel p { margin-bottom: 0; color: var(--color-text-muted); }
+.home-articles { margin-block: 44px 56px; }
+@media (max-width: 679px) { .ad-carousel { min-height: 0; flex-direction: column; } .ad-carousel-count { align-self: start; } .discovery-actions .button { flex: 1 1 100%; } }
