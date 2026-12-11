@@ -193,13 +193,16 @@ try {
     assert.ok(requests.some(url => url.searchParams.get('date') === value));
   }
   assert.match(await html(base, '/events?category=empty'), /Мероприятий пока нет/);
-  const before = requests.length;
+  // The layout fetches /site-config on every render (including 404); only data requests must not happen.
+  const dataRequests = () => requests.filter(url => url.pathname !== '/site-config').length;
+  const before = dataRequests();
   // Invalid parameters are a real 404 and never reach the API.
   assert.match(await html(base, '/events?date=bad', 404), /Страница не найдена/);
-  assert.equal(requests.length, before);
+  assert.equal(dataRequests(), before);
   const detail = await html(base, '/events/1');
   assert.match(detail, /Тестовый клуб/);
-  assert.match(detail, /href="https:\/\/registration.example.test\/event"/);
+  // Registration goes through the click-counting redirect proxy (backend /out/events/{id}).
+  assert.match(detail, /href="\/api\/out\/events\/1"/);
   assert.doesNotMatch(detail, /href="https:\/\/payments.example.test/);
   assert.doesNotMatch(detail, /type="application\/ld\+json"/);
   assert.match(detail, new RegExp(`rel="canonical" href="${base}/events/1"`));
@@ -214,7 +217,8 @@ try {
         : rendered.match(/class="card-bottom"><span>([^<]*)<\/span>/);
       assert.ok(priceElement, `price element: ${path}`);
       assert.equal(priceElement[1], label, `${path}: price ${price}`);
-      if (price === null) assert.doesNotMatch(rendered, /Бесплатно/);
+      // The catalog cost filter legitimately contains a 'Бесплатно' option, so ignore <select> markup.
+      if (price === null) assert.doesNotMatch(rendered.replace(/<select[\s\S]*?<\/select>/g, ''), /Бесплатно/);
     }
   }
   for (const [end, label] of [[null, '26 ноября 2026 г. · 10:00'],
