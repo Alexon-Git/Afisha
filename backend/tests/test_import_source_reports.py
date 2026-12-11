@@ -38,3 +38,24 @@ def test_duplicates_counted_in_report(event_sessions):
         asyncio.run(service.create_events_from_import([ev('https://ok.test/1', 'Встреча').to_dict()], 1))
         events = asyncio.run(service.fetch_new_events())
     assert events == [] and service.source_reports[0]['duplicates'] == 2
+
+
+def located(url, title, location):
+    event = ev(url, title)
+    event.location = location
+    return event
+
+
+def test_events_outside_novosibirsk_are_excluded_unknown_city_is_kept(event_sessions):
+    with event_sessions() as db:
+        service = EventImportService(db)
+        service.parsers = [parser('https://ok.test', [
+            located('https://ok.test/1', 'Форум Москва', 'Москва, Петровка, 15'),
+            located('https://ok.test/2', 'Конференция СПб', 'Санкт-Петербург'),
+            located('https://ok.test/3', 'Конференция Сибирь', 'Новосибирск, Красный проспект, 1'),
+            located('https://ok.test/4', 'Встреча без города', None),
+        ])]
+        events = asyncio.run(service.fetch_new_events())
+    assert [e['city_status'] for e in events] == ['novosibirsk', 'unknown']
+    report = service.source_reports[0]
+    assert report['found'] == 4 and report['new'] == 2 and report['excluded_geo'] == 2

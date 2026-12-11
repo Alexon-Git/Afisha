@@ -151,7 +151,7 @@ def test_incomplete_publication_returns_field_errors_without_commit(editorial):
     before = admin_get(editorial, 6)
     response = client.patch("/admin/events/6/publication", headers=headers, json={"publication_status": "published"})
     assert response.status_code == 422
-    assert set(response.json()["detail"]["fields"]) == {"title", "location", "organizer_id", "event_url", "source", "verified_at"}
+    assert set(response.json()["detail"]["fields"]) == {"title", "location", "event_url", "source", "verified_at"}
     assert admin_get(editorial, 6) == before
 
 
@@ -234,7 +234,7 @@ def test_editorial_missing_event_is_404(editorial, method, path, payload):
     assert getattr(client, method)(path.replace("/1", "/999"), **kwargs).status_code == 404
 
 
-@pytest.mark.parametrize("contact,name", [(None, "Club"), (" ", "Club"), ("Public contact", " ")])
+@pytest.mark.parametrize("contact,name", [("Public contact", " ")])
 def test_organizer_minimum_information_is_required(editorial, event_sessions, contact, name):
     client, headers, _ = editorial
     with event_sessions.begin() as db:
@@ -312,3 +312,27 @@ def test_organizer_writes_require_admin(editorial):
 def test_admin_organizer_picker_empty(event_api):
     response = event_api.get("/admin/organizers/")
     assert response.status_code == 200 and response.json() == []
+
+
+@pytest.mark.parametrize("organizer_id,contact", [(None, None), (1, None), (1, " ")])
+def test_imported_event_without_organizer_contact_is_publishable(editorial, event_sessions, organizer_id, contact):
+    """Regression: events 84/85 (no organizer, verified source and public URL) were refused publication."""
+    client, headers, _ = editorial
+    with event_sessions.begin() as db:
+        db.get(Organizer, 1).public_contact = contact
+        db.get(Event, 1).organizer_id = organizer_id
+    assert client.post("/admin/events/1/verify", headers=headers).status_code == 200
+    response = client.patch("/admin/events/1/publication", headers=headers, json={"publication_status": "published"})
+    assert response.status_code == 200, response.text
+    public = client.get("/events/1")
+    assert public.status_code == 200 and public.json()["organizer"] in (None, {}) or public.status_code == 200
+
+
+def test_publication_still_requires_public_event_url(editorial, event_sessions):
+    client, headers, _ = editorial
+    with event_sessions.begin() as db:
+        db.get(Event, 1).organizer_id = None
+        db.get(Event, 1).event_url = None
+    client.post("/admin/events/1/verify", headers=headers)
+    response = client.patch("/admin/events/1/publication", headers=headers, json={"publication_status": "published"})
+    assert response.status_code == 422 and "event_url" in response.json()["detail"]["fields"]

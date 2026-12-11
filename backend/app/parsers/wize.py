@@ -155,15 +155,28 @@ class WizeParser(BaseParser):
                 except ValueError:
                     pass
 
+            from .geo import classify_city
             for node in soup.select('main time, main p, main span, article time, article p, article span'):
                 label = node.get_text(' ', strip=True)
                 observed = visible_date(label) if len(label) <= 80 else None
                 if observed:
                     event_date = observed[0]
-                    if observed[1]:
+                    # The page shows venue-local time: it is Novosibirsk time only for a confirmed Novosibirsk venue.
+                    if observed[1] and classify_city(event_location(facts), None) == 'novosibirsk':
                         start_at = datetime.fromisoformat(f'{event_date}T{observed[1]}:00').replace(
                             tzinfo=ZoneInfo('Asia/Novosibirsk'))
                     break
+
+            # Venue-local clock sits in a <div>, not next to the date node; use it only for the same day
+            # and only when the venue is confirmed to be in Novosibirsk.
+            if start_at is None and event_date and classify_city(event_location(facts), None) == 'novosibirsk':
+                for node in soup.select('main div'):
+                    label = node.get_text(' ', strip=True)
+                    found = visible_date(label) if len(label) <= 80 else None
+                    if found and found[1] and found[0] == event_date:
+                        start_at = datetime.fromisoformat(f'{event_date}T{found[1]}:00').replace(
+                            tzinfo=ZoneInfo('Asia/Novosibirsk'))
+                        break
 
             return ParsedEvent(
                 source_name=self.source_name,

@@ -82,7 +82,7 @@ const EventCard: React.FC<EventCardProps> = ({
             </div>
             <div className="text-right ml-2">
               <div className="text-sm font-medium text-gray-900">{date}</div>
-              <div className="text-xs text-gray-500">{time}</div>
+              <div className="text-xs text-gray-500">{event.time_specified === false ? 'Время уточняется' : time}</div>
             </div>
           </div>
         </div>
@@ -138,7 +138,7 @@ const EventCard: React.FC<EventCardProps> = ({
               <span className="font-medium">{weekday}, {fullDate}</span>
               <span className="mx-2">•</span>
               <Clock className="h-4 w-4 mr-1" />
-              <span>{time}</span>
+              <span>{event.time_specified === false ? 'Время уточняется' : time}</span>
             </div>
             <div className="flex items-center text-sm text-gray-600">
               <MapPin className="h-4 w-4 mr-2 text-red-500" />

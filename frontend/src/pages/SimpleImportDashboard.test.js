@@ -3,6 +3,9 @@ import { createRoot } from 'react-dom/client';
 import { Simulate } from 'react-dom/test-utils';
 import { MemoryRouter } from 'react-router-dom';
 import SimpleImportDashboard from './SimpleImportDashboard';
+import { categoriesApi } from '../services/api';
+
+jest.mock('../services/api', () => ({ categoriesApi: { getAll: jest.fn(async () => ({ data: [] })) } }));
 
 const card = {
   source_name: 'Экспо Афиша', source_url: 'https://expoafisha.ru/events/forum/',
@@ -23,6 +26,7 @@ const button = label => Array.from(container.querySelectorAll('button'))
 const renderPage = () => act(async () => root.render(<MemoryRouter><SimpleImportDashboard /></MemoryRouter>));
 
 beforeEach(() => {
+  categoriesApi.getAll.mockResolvedValue({ data: [] });
   global.IS_REACT_ACT_ENVIRONMENT = true;
   container = document.createElement('div');
   document.body.appendChild(container);
@@ -63,35 +67,61 @@ test('all sources are selected initially; first click leaves one and later click
   expect(source('https://two.test').getAttribute('aria-pressed')).toBe('true');
 });
 
-test('requires reviewed time and submits Novosibirsk instant for a date-only card', async () => {
+const run = async () => {
   await renderPage();
   await act(async () => button('Загрузить новые мероприятия').click());
-  expect(container.textContent).toContain('Готово к добавлению: 0 из 1');
-  expect(button('Добавить оставшиеся мероприятия').disabled).toBe(true);
+};
+const submittedBody = () => JSON.parse(requests.find(request => request.url.endsWith('/create')).options.body);
+const selectAll = () => act(async () => container.querySelector('input[aria-label="Выбрать все подходящие мероприятия"]').click());
 
-  const time = container.querySelector('input[type="time"]');
-  await act(async () => Simulate.change(time, { target: { value: '10:30' } }));
-  expect(container.textContent).toContain('Готово к добавлению: 1 из 1');
-  await act(async () => button('Добавить оставшиеся мероприятия').click());
-  const submitted = JSON.parse(requests.find(request => request.url.endsWith('/create')).options.body);
-  expect(submitted.events).toHaveLength(1);
-  expect(submitted.events[0].start_at).toBe('2027-03-08T10:30:00+07:00');
-  expect(container.textContent).toContain('Создано 1 мероприятий как черновики');
+test('date-only card is ready without time and is submitted without inventing one', async () => {
+  await run();
+  expect(container.textContent).toContain('Выбрано: 0 из 1 подходящих');
+  await selectAll();
+  expect(button('Сохранить выбранные как черновики').disabled).toBe(false);
+  await act(async () => button('Сохранить выбранные как черновики').click());
+  const submitted = submittedBody();
+  expect(submitted.events[0].start_at).toBeNull();
+  expect(submitted.events[0].event_date).toBe('2027-03-08');
+  expect(container.textContent).toContain('Создано: 1');
 });
 
-test('submits only ready events and leaves a date-only card for review', async () => {
-  const ready = { ...card, source_url: 'https://infopro54.ru/events/course/',
+test('reviewed time is submitted as a Novosibirsk instant', async () => {
+  await run();
+  const time = container.querySelector('input[type="time"]');
+  await act(async () => Simulate.change(time, { target: { value: '10:30' } }));
+  await selectAll();
+  await act(async () => button('Сохранить выбранные как черновики').click());
+  expect(submittedBody().events[0].start_at).toBe('2027-03-08T10:30:00+07:00');
+});
+
+test('card without any date is blocked with a concrete reason', async () => {
+  cards = [{ ...card, event_date: null, date_label: null }];
+  await run();
+  expect(container.textContent).toContain('Выбрано: 0 из 0 подходящих');
+  expect(container.textContent).toContain('не найдена дата мероприятия');
+  expect(button('Сохранить выбранные как черновики').disabled).toBe(true);
+});
+
+test('exact-time and date-only cards are both submitted', async () => {
+  const exact = { ...card, source_url: 'https://infopro54.ru/events/course/',
     event_url: 'https://infopro54.ru/events/course/', start_at: '2027-03-08T10:00:00+07:00' };
-  cards = [ready, card];
-  createResponse = { created_count: 1, created_source_urls: [ready.event_url], skipped_count: 0 };
-  await renderPage();
-  await act(async () => button('Загрузить новые мероприятия').click());
-  expect(container.textContent).toContain('Готово к добавлению: 1 из 2');
-  await act(async () => button('Добавить оставшиеся мероприятия').click());
-  const submitted = JSON.parse(requests.find(request => request.url.endsWith('/create')).options.body);
-  expect(submitted.events).toHaveLength(1);
-  expect(submitted.events[0].event_url).toBe(ready.event_url);
-  expect(container.textContent).toContain('Готово к добавлению: 0 из 1');
+  cards = [exact, card];
+  createResponse = { created_count: 2, created_source_urls: [exact.event_url, card.event_url], skipped_count: 0 };
+  await run();
+  expect(container.textContent).toContain('Выбрано: 0 из 2 подходящих');
+  await selectAll();
+  await act(async () => button('Сохранить выбранные как черновики').click());
+  const submitted = submittedBody();
+  expect(submitted.events).toHaveLength(2);
+  expect(submitted.events[0].start_at).toBe('2027-03-08T10:00:00+07:00');
+});
+
+test('unknown city is flagged for review but not blocked', async () => {
+  cards = [{ ...card, city_status: 'unknown' }];
+  await run();
+  expect(container.textContent).toContain('Город не указан на источнике');
+  expect(container.textContent).toContain('Выбрано: 0 из 1 подходящих');
 });
 
 test('shows the reason for each skipped card and keeps the card in the list', async () => {
@@ -103,10 +133,30 @@ test('shows the reason for each skipped card and keeps the card in the list', as
     code: 'start_at_no_timezone', reason: 'У времени начала нет часового пояса' }] };
   await renderPage();
   await act(async () => button('Загрузить новые мероприятия').click());
-  await act(async () => button('Добавить оставшиеся мероприятия').click());
+  await selectAll();
+  await act(async () => button('Сохранить выбранные как черновики').click());
   const alert = container.querySelector('[role="alert"]');
-  expect(alert.textContent).toContain('Не добавлено мероприятий: 1');
+  expect(alert.textContent).toContain('Часть карточек требует внимания');
   expect(alert.textContent).toContain('Бизнес-завтрак');
   expect(alert.textContent).toContain('У времени начала нет часового пояса');
-  expect(container.textContent).toContain('Готово к добавлению: 1 из 1');
+  expect(container.textContent).toContain('Выбрано: 1 из 1 подходящих');
+});
+
+test('publishes only selected cards after confirmation with photo rights and category', async () => {
+  const second = { ...card, source_url: 'https://other.test/2', event_url: 'https://other.test/2', title: 'Второе событие' };
+  cards = [{ ...card, image_url: 'https://source.test/photo.png', category_warning: 'Категория отсутствует' }, second];
+  categoriesApi.getAll.mockResolvedValue({ data: [{ id: 8, name: 'Форумы', slug: 'forums', is_active: true }] });
+  createResponse = { created_count: 1, published_count: 1, created_source_urls: [card.event_url], skipped_count: 0 };
+  jest.spyOn(window, 'confirm').mockReturnValue(true);
+  await run();
+  await act(async () => container.querySelector(`input[aria-label="Выбрать ${card.title}"]`).click());
+  await act(async () => container.querySelector('input[type="checkbox"]:not([aria-label])').click());
+  const category = [...container.querySelectorAll('select')].find(node => [...node.options].some(option => option.value === '8'));
+  await act(async () => Simulate.change(category, { target: { value: '8' } }));
+  await act(async () => button('Опубликовать выбранные').click());
+  const body = submittedBody();
+  expect(body.publish).toBe(true);
+  expect(body.confirm_publish).toBe(true);
+  expect(body.events).toHaveLength(1);
+  expect(body.events[0]).toEqual(expect.objectContaining({ image_use_allowed: true, category_id: 8 }));
 });

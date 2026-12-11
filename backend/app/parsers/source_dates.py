@@ -12,7 +12,7 @@ MONTHS = {
 }
 DATE = re.compile(r'(?<!\d)(\d{1,2})\s+(' + '|'.join(MONTHS) + r')\s+(20\d{2})(?!\d)', re.I)
 NUMERIC = re.compile(r'(?<!\d)(\d{1,2})\.(\d{1,2})\.(20\d{2})(?!\d)')
-CLOCK = re.compile(r'^\s*(?:,|в)?\s*(\d{1,2}):(\d{2})(?!\d)')
+CLOCK = re.compile(r'^\s*(?:г\.?)?\s*(?:,|в)?\s*(\d{1,2}):(\d{2})(?!\d)')
 
 
 PRICE_LABEL = re.compile(r"цен[аыу]|стоимост|скидк|действует|акци[яи]|билет", re.I)

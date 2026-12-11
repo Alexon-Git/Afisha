@@ -116,7 +116,7 @@ const EventsList: React.FC<EventsListProps> = ({ onEventClick }) => {
                             </div>
                           </div>
                         </td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{date} • {time}</td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{date} • {ev.time_specified === false ? 'Время уточняется' : time}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">{ev.location}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-right text-sm">
                           <button className="btn-primary" onClick={() => onEventClick(ev)}>Подробнее</button>

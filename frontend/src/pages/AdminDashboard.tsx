@@ -53,6 +53,10 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
   const location = useLocation();
   const { id: routeEventId } = useParams();
   const [events, setEvents] = useState<Event[]>([]);
+  const [selectedEventIds, setSelectedEventIds] = useState<number[]>([]);
+  const [publicationFilter, setPublicationFilter] = useState<PublicationStatus | ''>('');
+  const [bulkCategoryId, setBulkCategoryId] = useState<number | null>(null);
+  const [bulkMessage, setBulkMessage] = useState('');
   const [categories, setCategories] = useState<Category[]>([]);
   const [organizers, setOrganizers] = useState<Organizer[]>([]);
   const [organizersError, setOrganizersError] = useState(false);
@@ -81,6 +85,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
     title: '',
     description: '',
     datetime: '',
+    time_specified: true,
     end_at: '',
     location: '',
     image_url: '',
@@ -143,7 +148,9 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
     setEvents([]);
     const load = async () => {
       try {
-        const { data } = await eventsApi.getAdminAll(page, 50);
+        const { data } = publicationFilter
+          ? await eventsApi.getAdminAll(page, 50, publicationFilter)
+          : await eventsApi.getAdminAll(page, 50);
         if (!active) return;
         setTotalItems(data.total_items);
         setTotalPages(data.total_pages);
@@ -153,6 +160,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
           return;
         }
         setEvents(data.items ?? []);
+        setSelectedEventIds([]);
       } catch (error) {
         if (!active) return;
         setEventsError('Ошибка при загрузке мероприятий');
@@ -164,7 +172,28 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
     };
     load();
     return () => { active = false; };
-  }, [page, eventsVersion]);
+  }, [page, eventsVersion, publicationFilter]);
+
+  const bulkAction = async (action: 'publish' | 'unpublish' | 'category' | 'delete') => {
+    if (!selectedEventIds.length) return;
+    if (action === 'category' && bulkCategoryId === null) {
+      setBulkMessage('Сначала выберите категорию');
+      return;
+    }
+    const label = { publish: 'опубликовать', unpublish: 'снять с публикации', category: 'назначить категорию', delete: 'удалить' }[action];
+    if ((action === 'publish' || action === 'delete') && !window.confirm(`Вы уверены, что хотите ${label} ${selectedEventIds.length} мероприятий?`)) return;
+    setEditorialBusy(true);
+    setBulkMessage('');
+    try {
+      const { data } = await eventsApi.bulk(selectedEventIds, action, bulkCategoryId ?? undefined, true);
+      setBulkMessage(`Обработано: ${data.processed_count}. Пропущено: ${data.skipped_count}. Ошибок: ${data.error_count}. ${data.results.filter(result => result.outcome !== 'processed').map(result => `№${result.id}: ${result.reason}`).join(' ')}`);
+      fetchEvents();
+    } catch {
+      setBulkMessage('Массовое действие не выполнено. Повторите запрос.');
+    } finally {
+      setEditorialBusy(false);
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -194,6 +223,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
       title: event.title,
       description: event.description || '',
       datetime: instantToEventInput(event.datetime),
+      time_specified: event.time_specified !== false,
       end_at: event.end_at ? instantToEventInput(event.end_at) : '',
       location: event.location,
       image_url: event.image_url || '',
@@ -374,6 +404,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
           title: data.title,
           description: data.description || '',
           location: data.location,
+          time_specified: data.time_specified !== false,
           image_url: data.image_url || null,
           category_id: data.category_id ?? null,
           category_ids: data.category_ids ?? (data.category_id ? [data.category_id] : []),
@@ -670,6 +701,23 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
             </button>
           </div>
 
+          <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg bg-white p-4 shadow-sm">
+            <label className="text-sm text-gray-700">Статус публикации
+              <select className="input-field ml-2" value={publicationFilter} onChange={e => { setPublicationFilter(e.target.value as PublicationStatus | ''); setPage(1); }}>
+                <option value="">Все</option><option value="draft">Черновики</option><option value="published">Опубликованные</option><option value="archived">Архив</option>
+              </select>
+            </label>
+            <span className="text-sm text-gray-600">Выбрано: {selectedEventIds.length}</span>
+            <button type="button" className="btn-secondary" disabled={editorialBusy || !selectedEventIds.length} onClick={() => bulkAction('publish')}>Опубликовать</button>
+            <button type="button" className="btn-secondary" disabled={editorialBusy || !selectedEventIds.length} onClick={() => bulkAction('unpublish')}>Снять с публикации</button>
+            <select className="input-field" aria-label="Категория для выбранных" value={bulkCategoryId ?? ''} onChange={e => setBulkCategoryId(e.target.value ? Number(e.target.value) : null)}>
+              <option value="">Категория</option>{categories.filter(category => category.is_active).map(category => <option key={category.id} value={category.id}>{category.name}</option>)}
+            </select>
+            <button type="button" className="btn-secondary" disabled={editorialBusy || !selectedEventIds.length} onClick={() => bulkAction('category')}>Назначить</button>
+            <button type="button" className="btn-secondary text-red-600" disabled={editorialBusy || !selectedEventIds.length} onClick={() => bulkAction('delete')}>Удалить</button>
+          </div>
+          {bulkMessage && <p role="status" className="mb-4 rounded-lg bg-blue-50 p-3 text-sm text-gray-800">{bulkMessage}</p>}
+
           <div className="bg-white shadow-sm rounded-lg overflow-hidden">
             {loading ? (
               <div role="status" className="flex items-center justify-center py-12 space-x-3">
@@ -695,16 +743,18 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
                 <table className="w-full table-fixed divide-y divide-gray-200">
                   <thead className="bg-gray-50">
                     <tr>
-                      <th className="px-6 py-3 w-2/5 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      <th className="w-12 px-3 py-3"><input type="checkbox" aria-label="Выбрать все мероприятия на странице" checked={events.length > 0 && selectedEventIds.length === events.length}
+                        onChange={e => setSelectedEventIds(e.target.checked ? events.map(event => event.id) : [])} /></th>
+                      <th className="px-6 py-3 w-[35%] text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                         Мероприятие
                       </th>
-                      <th className="px-6 py-3 w-1/4 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      <th className="px-6 py-3 w-[23%] text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                         Место
                       </th>
                       <th className="px-6 py-3 w-1/5 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                         Категория
                       </th>
-                      <th className="px-6 py-3 w-[15%] text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      <th className="px-6 py-3 w-[17%] text-right text-xs font-medium text-gray-500 uppercase tracking-wider">
                         Действия
                       </th>
                     </tr>
@@ -712,6 +762,8 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
                   <tbody className="bg-white divide-y divide-gray-200">
                     {events.map((event) => (
                       <tr key={event.id} className="hover:bg-gray-50">
+                        <td className="px-3 py-4"><input type="checkbox" aria-label={`Выбрать ${event.title}`} checked={selectedEventIds.includes(event.id)}
+                          onChange={e => setSelectedEventIds(current => e.target.checked ? [...current, event.id] : current.filter(id => id !== event.id))} /></td>
                         <td className="px-6 py-4 whitespace-nowrap">
                           <div className="flex min-w-0 items-center">
                             {event.image_url && (
@@ -725,7 +777,9 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
                               <div className="text-sm font-medium text-gray-900">
                                 <span className="block truncate" title={event.title}>{event.title}</span>
                                 <div className="text-xs text-gray-500">
-                                  {instantToEventInput(event.datetime).replace('T', ' ')} · Asia/Novosibirsk
+                                  {event.time_specified === false
+                                    ? `${instantToEventInput(event.datetime).slice(0, 10)} · Время уточняется`
+                                    : `${instantToEventInput(event.datetime).replace('T', ' ')} · Asia/Novosibirsk`}
                                 </div>
                                 <div className="text-xs text-gray-500">
                                   {publicationStatusLabels[event.publication_status]} · {eventStatusLabels[event.event_status]}
@@ -836,17 +890,23 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Дата и время (Asia/Novosibirsk) *
+                      {formData.time_specified === false ? 'Дата мероприятия *' : 'Дата и время (Asia/Novosibirsk) *'}
                     </label>
                     <input
-                      type="datetime-local"
+                      type={formData.time_specified === false ? 'date' : 'datetime-local'}
                       aria-label="Дата и время Новосибирска"
                       step="any"
                       required
-                      value={formData.datetime}
-                      onChange={(e) => { setFormData(prev => ({ ...prev, datetime: e.target.value })); clearPublicationError('datetime'); }}
+                      value={formData.time_specified === false ? formData.datetime.slice(0, 10) : formData.datetime}
+                      onChange={(e) => { setFormData(prev => ({ ...prev, datetime: prev.time_specified === false ? `${e.target.value}T00:00` : e.target.value })); clearPublicationError('datetime'); }}
                       className={`input-field ${publicationErrors.datetime ? 'border-red-500 ring-1 ring-red-500' : ''}`}
                     />
+                    <label className="mt-2 flex items-center gap-2 text-sm text-gray-600">
+                      <input type="checkbox" checked={formData.time_specified === false}
+                        onChange={e => setFormData(prev => ({ ...prev, time_specified: !e.target.checked,
+                          datetime: e.target.checked && prev.datetime ? `${prev.datetime.slice(0, 10)}T00:00` : prev.datetime }))} />
+                      Время уточняется
+                    </label>
                     {publicationErrors.datetime && <p role="alert" data-publication-error="datetime" className="text-xs text-red-600 mt-1">{publicationErrors.datetime}</p>}
                   </div>
 
