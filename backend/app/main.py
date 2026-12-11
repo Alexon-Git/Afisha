@@ -10,7 +10,7 @@ from .models import article as _article_model  # noqa: F401
 from .models import event as _event_model  # noqa: F401
 from .models import user as _user_model  # noqa: F401
 from .models import placement_request as _placement_request_model  # noqa: F401
-from .routers import admin_import_runs, admin_import_candidates, admin_events, admin_organizers, admin_articles, admin_placement_requests, articles, auth, categories, events, placement_requests, admin_import
+from .routers import promotions, admin_import_runs, admin_import_candidates, admin_events, admin_organizers, admin_articles, admin_placement_requests, articles, auth, categories, events, placement_requests, admin_import
 
 logger = logging.getLogger(__name__)
 
@@ -55,6 +55,7 @@ app.include_router(articles.router)
 app.include_router(admin_articles.router)
 app.include_router(placement_requests.router)
 app.include_router(admin_placement_requests.router)
+app.include_router(promotions.router)
 
 
 @app.get("/")

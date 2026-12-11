@@ -91,7 +91,7 @@ def transfer(db,cid,change,actor_id,kind):
             payload=EventCreate(title=c.title,description=c.neutral_description,datetime=c.start_at,end_at=c.end_at,
                 location=location,organizer_id=organizer,event_url=c.official_event_url,
                 source=safe_url(c.source_url),**pricing)
-            target=Event(**payload.model_dump(),creator_id=actor_id,publication_status='draft',
+            target=Event(**payload.model_dump(exclude={'category_ids'}),creator_id=actor_id,publication_status='draft',
                          event_status='scheduled',verified_at=None)
             db.add(target)
             db.flush()

@@ -17,7 +17,7 @@ from zoneinfo import ZoneInfo
 
 from fastapi import UploadFile
 from PIL import Image, ImageOps, UnidentifiedImageError
-from sqlalchemy import DateTime, asc, bindparam, desc, func, or_, select
+from sqlalchemy import DateTime, asc, bindparam, desc, func, or_, select, and_
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, joinedload
 
@@ -40,7 +40,7 @@ class EventService:
     _IMAGE_EXTENSIONS = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp"}
     _BASE_DIR = Path(__file__).resolve().parents[1]
     _UPLOAD_DIR = _BASE_DIR / "static" / "uploads"
-    _CRITICAL_FIELDS = {"title", "datetime", "time_specified", "end_at", "location", "organizer_id", "event_url", "source"}
+    _CRITICAL_FIELDS = {"title", "datetime", "time_specified", "end_at", "location", "organizer_id", "event_url", "source", "category_id", "audience", "benefit", "participants_expected", "participants_qualifier", "experts", "price_terms", "venue_name"}
 
     def __init__(self, session: Session) -> None:
         self._session = session
@@ -55,6 +55,10 @@ class EventService:
         date_from: Optional[str] = None,
         date_to: Optional[str] = None,
         category: Optional[str] = None,
+        categories: Optional[list[str]] = None,
+        months: Optional[list[str]] = None,
+        cost: Optional[str] = None,
+        search: Optional[str] = None,
         sort: Optional[str] = "asc",
         include_unpublished: bool = False,
     ) -> Dict[str, object]:
@@ -78,7 +82,33 @@ class EventService:
                     "total_items": 0,
                     "total_pages": 0,
                 }
-            filters.append(Event.category_id == category_obj.id)
+            filters.append(or_(Event.category_id == category_obj.id, Event.categories.any(Category.id == category_obj.id)))
+        if categories:
+            slugs = sorted(set(categories))
+            filters.append(or_(Event.categories.any(Category.slug.in_(slugs) & Category.is_active.is_(True)), Event.category.has(Category.slug.in_(slugs) & Category.is_active.is_(True))))
+        if months:
+            windows = []
+            for month in sorted(set(months)):
+                if not re.fullmatch(r"[0-9]{4}-(0[1-9]|1[0-2])", month):
+                    raise InvalidDateFilterError("Month must use YYYY-MM format")
+                year, number = map(int, month.split("-"))
+                if not 1900 <= year <= 2099:
+                    raise InvalidDateFilterError("Month is outside the supported range")
+                lower = datetime(year, number, 1, tzinfo=ZoneInfo("Asia/Novosibirsk")).astimezone(timezone.utc)
+                upper = (datetime(year + (number == 12), number % 12 + 1, 1, tzinfo=ZoneInfo("Asia/Novosibirsk"))).astimezone(timezone.utc)
+                windows.append(and_(Event.datetime < upper, or_(Event.end_at > lower, and_(Event.end_at.is_(None), Event.datetime >= lower))))
+            filters.append(or_(*windows))
+        if cost:
+            if cost not in ("free", "paid", "unknown"):
+                raise InvalidDateFilterError("Invalid cost")
+            kinds = {"free": ("free",), "paid": ("fixed", "from", "range", "by_request"), "unknown": ("unknown",)}
+            filters.append(Event.price_kind.in_(kinds[cost]))
+        if search:
+            term = search.strip()
+            if len(term) > 150:
+                raise InvalidDateFilterError("Search is too long")
+            escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            filters.append(or_(Event.title.ilike(f"%{escaped}%", escape="\\"), Event.description.ilike(f"%{escaped}%", escape="\\")))
 
         # Search bounds are already UTC and may fall outside the writable event
         # range (e.g. the exclusive midnight after its last supported day).
@@ -95,13 +125,13 @@ class EventService:
 
         items_stmt = (
             select(Event)
-            .options(joinedload(Event.category), joinedload(Event.organizer))
+            .options(joinedload(Event.category), joinedload(Event.organizer), joinedload(Event.categories))
             .where(*filters)
             .order_by(order_expression, Event.id)
             .offset((page - 1) * limit)
             .limit(limit)
         )
-        items = list(self._session.scalars(items_stmt))
+        items = list(self._session.scalars(items_stmt).unique())
 
         count_stmt = select(func.count()).select_from(Event)
         if filters:
@@ -118,10 +148,10 @@ class EventService:
         }
 
     def get_event(self, event_id: int, *, include_unpublished: bool = False) -> Event:
-        stmt = select(Event).options(joinedload(Event.category), joinedload(Event.organizer)).where(Event.id == event_id)
+        stmt = select(Event).options(joinedload(Event.category), joinedload(Event.organizer), joinedload(Event.categories)).where(Event.id == event_id)
         if not include_unpublished:
             stmt = stmt.where(Event.publication_status == PublicationStatus.PUBLISHED)
-        event = self._session.scalar(stmt)
+        event = self._session.execute(stmt).unique().scalar_one_or_none()
         if event is None:
             raise EventNotFoundError(f"Event with id={event_id} does not exist")
         return event
@@ -129,7 +159,14 @@ class EventService:
     def create_event(self, event_in: EventCreate, *, creator_id: Optional[int]) -> Event:
         self._validate_category(event_in.category_id)
         self._validate_organizer(event_in.organizer_id)
-        db_event = Event(**event_in.model_dump(), creator_id=creator_id)
+        payload = event_in.model_dump(exclude={'category_ids'})
+        db_event = Event(**payload, creator_id=creator_id)
+        ids = event_in.category_ids
+        if ids is not None:
+            db_event.categories = self._validated_categories(ids)
+            db_event.category_id = ids[0] if ids else None
+        elif db_event.category_id is not None:
+            db_event.categories = self._validated_categories([db_event.category_id])
         with self._image_reference(event_in.image_url):
             self._session.add(db_event)
             self._session.commit()
@@ -141,7 +178,13 @@ class EventService:
     def update_event(self, event_id: int, event_update: EventUpdate) -> Event:
         db_event = self._locked_event(event_id)
         update_data = event_update.model_dump(exclude_unset=True)
-        if "category_id" in update_data:
+        ids = update_data.pop('category_ids', None) if 'category_ids' in update_data else None
+        if ids is not None:
+            selected = self._validated_categories(ids)
+            if 'category_id' in update_data and update_data['category_id'] not in (None, ids[0] if ids else None):
+                raise PublicationValidationError({'category_id': 'Primary category conflicts with category_ids'})
+            update_data['category_id'] = ids[0] if ids else None
+        elif "category_id" in update_data:
             self._validate_category(update_data["category_id"])
         if "organizer_id" in update_data:
             self._validate_organizer(update_data["organizer_id"])
@@ -153,6 +196,8 @@ class EventService:
         self._validate_period(db_event, update_data)
         critical_changes = sorted(field for field in self._CRITICAL_FIELDS.intersection(update_data)
                                   if update_data[field] != getattr(db_event, field))
+        if ids is not None and set(ids) != {item.id for item in db_event.categories}:
+            critical_changes.append("category_ids")
         if db_event.publication_status == PublicationStatus.PUBLISHED:
             if critical_changes:
                 raise PublicationValidationError({field: "Move to draft, edit, verify and republish" for field in critical_changes})
@@ -164,6 +209,10 @@ class EventService:
         with self._image_reference(new_image_url if new_image_url != old_image_url else None):
             for field, value in update_data.items():
                 setattr(db_event, field, value)
+            if ids is not None:
+                db_event.categories = selected
+            elif 'category_id' in update_data:
+                db_event.categories = self._validated_categories([db_event.category_id] if db_event.category_id else [])
             self._session.commit()
         self._session.refresh(db_event)
         if db_event.category_id:
@@ -171,6 +220,14 @@ class EventService:
         if old_image_url and old_image_url != db_event.image_url:
             self._remove_image(old_image_url)
         return db_event
+
+    def _validated_categories(self, ids: list[int]) -> list[Category]:
+        if len(ids) > 20 or len(ids) != len(set(ids)) or any(not isinstance(i, int) or i <= 0 for i in ids):
+            raise CategoryNotFoundError("Invalid category_ids")
+        found = {c.id: c for c in self._session.scalars(select(Category).where(Category.id.in_(ids)))}
+        if len(found) != len(ids):
+            raise CategoryNotFoundError("Category not found")
+        return [found[i] for i in ids]
 
     def _validate_category(self, category_id: Optional[int]) -> None:
         if category_id is not None and self._session.get(Category, category_id) is None:

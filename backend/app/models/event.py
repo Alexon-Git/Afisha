@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, Enum, Float, ForeignKey, Integer, String, Text
+from sqlalchemy import Boolean, CheckConstraint, Column, DateTime, Enum, Float, ForeignKey, Integer, String, Text, Table, Index
 from sqlalchemy.orm import relationship
 from sqlalchemy import event, inspect
 from ..utils.pricing import SHAPE_SQL, COMPAT_SQL, FIELDS, normalize_pricing, ExactMoney, sqlite_shape, sqlite_compat
@@ -6,6 +6,12 @@ from ..utils.pricing import SHAPE_SQL, COMPAT_SQL, FIELDS, normalize_pricing, Ex
 from ..database import Base
 from ..utils.event_time import UTCDateTime
 from .event_status import EventStatus, PublicationStatus
+
+
+event_categories = Table('event_categories', Base.metadata,
+    Column('event_id', Integer, ForeignKey('events.id', ondelete='CASCADE'), primary_key=True),
+    Column('category_id', Integer, ForeignKey('categories.id', ondelete='CASCADE'), primary_key=True),
+    Index('ix_event_categories_category_id', 'category_id'))
 
 
 class Event(Base):
@@ -32,6 +38,13 @@ class Event(Base):
         CheckConstraint(COMPAT_SQL, name='ck_events_pricing_compat').ddl_if(dialect='postgresql'),
         CheckConstraint(sqlite_compat(COMPAT_SQL), name='ck_events_pricing_compat').ddl_if(dialect='sqlite'),
     )
+    audience = Column(Text, nullable=True)
+    benefit = Column(Text, nullable=True)
+    participants_expected = Column(Integer, nullable=True)
+    participants_qualifier = Column(Text, nullable=True)
+    experts = Column(Text, nullable=True)
+    price_terms = Column(Text, nullable=True)
+    venue_name = Column(Text, nullable=True)
     rating = Column(Float, nullable=True)
     discount = Column(Integer, nullable=True)
     payment_url = Column(String, nullable=True)
@@ -55,7 +68,9 @@ class Event(Base):
     # Связи
     creator = relationship("User", back_populates="events")
     category = relationship("Category", back_populates="events")
+    categories = relationship("Category", secondary=event_categories, back_populates="categorized_events")
     organizer = relationship("Organizer", back_populates="events")
+
 
 
 @event.listens_for(Event, 'before_insert')

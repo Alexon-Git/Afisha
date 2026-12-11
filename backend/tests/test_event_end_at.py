@@ -35,12 +35,14 @@ def test_migration_and_period_http_contract(time_database, monkeypatch, tmp_path
         row = dict(db.execute(text('SELECT * FROM events WHERE id=1')).mappings().one())
         assert row.pop('end_at') is None
         assert row.pop('time_specified') in (1, True)
+        for name in ('audience','benefit','participants_expected','participants_qualifier','experts','price_terms','venue_name'):
+            assert row.pop(name) is None
         assert row.pop('price_kind') == 'unknown'
         for name in ('price_amount','price_max','currency'):
             assert row.pop(name) is None
         assert row == before
         assert db.execute(text('SELECT count(*) FROM users')).scalar() == 1
-        assert db.execute(text('SELECT count(*) FROM categories')).scalar() == 1
+        assert db.execute(text('SELECT count(*) FROM categories')).scalar() == 10
         column = next(c for c in inspect(db).get_columns('events') if c['name'] == 'end_at')
         assert column['nullable']
         assert column['type'].timezone == (engine.dialect.name == 'postgresql')

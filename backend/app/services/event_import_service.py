@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 from sqlalchemy.orm import Session
 from sqlalchemy import select, func
 
-from ..models import Event, Organizer
+from ..models import Event, Organizer, Category
 from ..utils.event_time import as_utc
 from ..parsers.base import ParsedEvent
 from ..parsers.bizafisha import BizafishaParser
@@ -267,6 +267,10 @@ class EventImportService:
                         event_status='scheduled',
                         creator_id=user_id,
                     )
+                    if category_id:
+                        event.categories = [self.db.get(Category, category_id)]
+                    if category_id:
+                        event.categories = [self.db.get(Category, category_id)]
                     self.db.add(event)
                     self.db.flush()
             except Exception as exc:
