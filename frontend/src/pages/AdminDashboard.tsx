@@ -85,6 +85,9 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
     location: '',
     image_url: '',
     category_id: null,
+    category_ids: [],
+    audience: null, benefit: null, participants_expected: null, participants_qualifier: null,
+    experts: null, price_terms: null, venue_name: null,
     price_kind: 'unknown',
     price_amount: null,
     price_max: null,
@@ -195,6 +198,12 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
       location: event.location,
       image_url: event.image_url || '',
       category_id: event.category_id ?? event.category?.id ?? null,
+      category_ids: event.category_ids ?? event.categories?.map(item => item.id) ?? (event.category_id ? [event.category_id] : []),
+      audience: event.audience ?? null, benefit: event.benefit ?? null,
+      participants_expected: event.participants_expected ?? null,
+      participants_qualifier: event.participants_qualifier ?? null,
+      experts: event.experts ?? null, price_terms: event.price_terms ?? null,
+      venue_name: event.venue_name ?? null,
       ...pricingFromEvent(event),
       rating: event.rating ?? null,
       discount: event.discount ?? null,
@@ -367,6 +376,14 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
           location: data.location,
           image_url: data.image_url || null,
           category_id: data.category_id ?? null,
+          category_ids: data.category_ids ?? (data.category_id ? [data.category_id] : []),
+          audience: data.audience?.trim() || null,
+          benefit: data.benefit?.trim() || null,
+          participants_expected: normalizeNumber(data.participants_expected),
+          participants_qualifier: data.participants_qualifier?.trim() || null,
+          experts: data.experts?.trim() || null,
+          price_terms: data.price_terms?.trim() || null,
+          venue_name: data.venue_name?.trim() || null,
           ...pricingPayload(data),
           rating:
             normalizedRating !== null
@@ -871,6 +888,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
                       setFormData(prev => ({
                         ...prev,
                         category_id: e.target.value ? Number(e.target.value) : null,
+                        category_ids: e.target.value ? [Number(e.target.value), ...(prev.category_ids || []).filter(id => id !== Number(e.target.value))] : [],
                       }))
                     }
                     className="input-field"
@@ -885,6 +903,10 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
                         </option>
                       ))}
                   </select>
+                  <label className="block text-sm font-medium text-gray-700 mt-3 mb-2">Дополнительные категории</label>
+                  <div className="grid grid-cols-2 gap-2">{categories.filter(category => category.is_active).map(category =>
+                    <label key={category.id} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={(formData.category_ids || []).includes(category.id)}
+                      onChange={e => setFormData(prev => { const ids = e.target.checked ? [...(prev.category_ids || []), category.id] : (prev.category_ids || []).filter(id => id !== category.id); return { ...prev, category_ids: ids, category_id: ids[0] ?? null }; })} />{category.name}</label>)}</div>
                   {!categoriesLoading && categories.filter(category => category.is_active).length === 0 && (
                     <p className="text-xs text-gray-500 mt-1">
                       Активных категорий пока нет. Добавьте их в разделе «Категории» ниже.
@@ -892,6 +914,11 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
                   )}
                 </div>
 
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  {([['audience', 'Для кого'], ['benefit', 'Цель и польза'], ['experts', 'Эксперты'], ['participants_qualifier', 'Точность прогноза участников'], ['price_terms', 'Условия стоимости'], ['venue_name', 'Площадка']] as const).map(([field, label]) =>
+                    <label key={field} className="block text-sm">{label}<input className="input-field" value={formData[field] || ''} onChange={e => setFormData(prev => ({ ...prev, [field]: e.target.value }))} /></label>)}
+                  <label className="block text-sm">Ожидаемые участники<input className="input-field" type="number" min="0" value={formData.participants_expected ?? ''} onChange={e => setFormData(prev => ({ ...prev, participants_expected: e.target.value ? Number(e.target.value) : null }))} /></label>
+                </div>
                 <div>
                   <label htmlFor="event-organizer" className="block text-sm font-medium text-gray-700 mb-2">Организатор <span className="text-red-600">*</span></label>
                   <input id="event-organizer" className={`input-field ${publicationErrors.organizer_id ? 'border-red-500 ring-1 ring-red-500' : ''}`}

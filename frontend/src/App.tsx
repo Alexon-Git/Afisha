@@ -7,6 +7,7 @@ import ArticlesAdmin from './pages/ArticlesAdmin';
 import AdminLogin from './pages/AdminLogin';
 import AdminDashboard from './pages/AdminDashboard';
 import PlacementRequestsAdmin from './pages/PlacementRequestsAdmin';
+import PromotionsAdmin from './pages/PromotionsAdmin';
 import ProtectedRoute from './components/ProtectedRoute';
 import { AdminLayout } from './components/AdminLayout';
 import OrganizersAdmin from './pages/OrganizersAdmin';
@@ -30,6 +31,7 @@ function App() {
             <Route path="/import/advanced" element={<ImportDashboard />} />
             <Route path="/articles" element={<ArticlesAdmin />} />
             <Route path="/placement-requests" element={<PlacementRequestsAdmin />} />
+            <Route path="/promotions" element={<PromotionsAdmin />} />
           </Route>
         </Routes>
         <Toaster 

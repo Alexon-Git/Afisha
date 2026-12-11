@@ -19,6 +19,7 @@ const navItems: NavItem[] = [
   { label: 'Организаторы', path: '/organizers', icon: <Users className="h-5 w-5" /> },
   { label: 'Импорт', path: '/import', icon: <Calendar className="h-5 w-5" /> },
   { label: 'Статьи', path: '/articles', icon: <Calendar className="h-5 w-5" /> },
+  { label: 'Размещения', path: '/promotions', icon: <Calendar className="h-5 w-5" /> },
   { label: 'Заявки', path: '/placement-requests', icon: <Calendar className="h-5 w-5" /> },
 ];
 
