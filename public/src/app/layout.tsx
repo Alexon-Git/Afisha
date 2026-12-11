@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import { pageMetadata } from '../domain/seo';
 import { SiteHeader } from '../components/SiteHeader';
+import { getSiteConfig } from '../api/server';
+import { externalUrl } from '../domain/safety';
 import { SiteFooter } from '../components/SiteFooter';
 import './globals.css';
 
@@ -11,10 +13,11 @@ export function generateMetadata(): Metadata {
   return { ...meta, alternates: undefined, openGraph: { ...meta.openGraph, url: undefined } } as Metadata;
 }
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const telegramUrl = await getSiteConfig().then(data => externalUrl(data.telegram_url)).catch(() => null);
   return <html lang="ru"><body>
     <a className="skip-link" href="#main">Перейти к содержимому</a>
-    <SiteHeader />
+    <SiteHeader telegramUrl={telegramUrl} />
     {children}
     <SiteFooter />
   </body></html>;

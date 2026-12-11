@@ -16,7 +16,7 @@ export function calendarDays(filters: CatalogQuery = {}, count = 30, now = new D
 
 /** Selection state machine: no selection/range/other day -> that day; single day + later day -> range. */
 export function nextSelection(filters: CatalogQuery, iso: string): CatalogQuery {
-  const keep = { category: filters.category, sort: filters.sort };
+  const keep = { category: filters.category, sort: filters.sort, ...Object.fromEntries(Object.entries({ categories: filters.categories, months: filters.months, cost: filters.cost, search: filters.search }).filter(([, value]) => value !== undefined)) } as CatalogQuery;
   const { date_from: from, date_to: to } = filters;
   if (from && (!to || to === from) && iso > from) return { ...keep, date_from: from, date_to: iso };
   return { ...keep, date_from: iso, date_to: iso };

@@ -20,6 +20,15 @@ export interface Event {
   location: string;
   image_url: string | null;
   category_id: number | null;
+  category_ids?: number[] | null;
+  categories?: Category[];
+  audience?: string | null;
+  benefit?: string | null;
+  participants_expected?: number | null;
+  participants_qualifier?: string | null;
+  experts?: string | null;
+  price_terms?: string | null;
+  venue_name?: string | null;
   price: number | null;
   price_kind?: 'unknown' | 'free' | 'fixed' | 'from' | 'range' | 'by_request';
   price_amount?: string | null;
@@ -56,3 +65,6 @@ export interface Article {
   seo_description: string | null; author_name: string | null; published_at: string; updated_at: string;
 }
 export interface PaginatedArticles { items: Article[]; page: number; limit: number; total_items: number; total_pages: number }
+
+export interface SiteConfig { telegram_url: string | null; utm_source: string }
+export interface Promotion { id: number; title: string; cta: string; image_url: string | null; is_ad: boolean; label: string | null; erid: string | null; href: string }

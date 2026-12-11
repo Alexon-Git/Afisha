@@ -26,7 +26,7 @@ export default async function Catalog({ searchParams }: { searchParams: Promise<
     if (page > Math.max(1, result.total_pages)) notFound();
     return <main id="main" className="shell main">
       <div className="page-heading"><p className="eyebrow">Новосибирск · деловые события</p><h1>Календарь деловых мероприятий Новосибирска</h1></div>
-      <nav className="quick-filters" aria-label="Быстрый выбор даты">{[['today', 'Сегодня'], ['tomorrow', 'Завтра'], ['weekend', 'Выходные']].map(([value, label]) => <a key={value} className={filters.date === value ? 'selected' : ''} href={catalogLink({ category: filters.category, date: value })}>{label}</a>)}</nav>
+      <nav className="quick-filters" aria-label="Быстрый выбор даты">{[['today', 'Сегодня'], ['tomorrow', 'Завтра'], ['weekend', 'Выходные']].map(([value, label]) => <a key={value} className={filters.date === value ? 'selected' : ''} href={catalogLink({ ...filters, date: value, date_from: undefined, date_to: undefined })}>{label}</a>)}</nav>
       <section className="calendar-panel" aria-label="Календарь"><DateScroller filters={filters} /></section>
       <Filters filters={filters} categories={categories} />
       <div className="section-heading"><h2>Мероприятия</h2><p>Найдено {result.total_items}</p></div>
