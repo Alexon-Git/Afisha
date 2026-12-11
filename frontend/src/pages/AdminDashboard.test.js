@@ -201,11 +201,11 @@ test.each([
 
 test.each([
   [null, 2], [{ id: 1, name: 'Business' }, null],
-])('category change from %j to %s sends only category_id', async (category, categoryId) => {
+])('category change from %j to %s keeps category_ids in sync', async (category, categoryId) => {
   const form = await openEditor({ category });
   change(form.querySelector('select'), categoryId === null ? '' : String(categoryId));
   await act(async () => Simulate.submit(form));
-  expect(eventsApi.update).toHaveBeenCalledWith(1, { category_id: categoryId });
+  expect(eventsApi.update).toHaveBeenCalledWith(1, { category_id: categoryId, category_ids: categoryId === null ? [] : [categoryId] });
 });
 
 test.each([
@@ -278,7 +278,7 @@ test('creation keeps the full EventCreate contract', async () => {
   expect(eventsApi.create).toHaveBeenCalledWith({
     title: 'Created', location: 'Novosibirsk', description: '',
     datetime: '2026-12-15T08:30:00Z', time_specified: true, end_at: null, image_url: null,
-    category_id: null, price_kind: 'unknown', price_amount: null, price_max: null, currency: null, rating: null, discount: null, payment_url: null,
+    category_id: null, category_ids: [], audience: null, benefit: null, participants_expected: null, participants_qualifier: null, experts: null, price_terms: null, venue_name: null, price_kind: 'unknown', price_amount: null, price_max: null, currency: null, rating: null, discount: null, payment_url: null,
     organizer_id: null, event_url: null, source: null,
   });
   expect(eventsApi.update).not.toHaveBeenCalled();

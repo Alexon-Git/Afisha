@@ -1,6 +1,6 @@
 import 'server-only';
 import { readJson, ApiUnavailableError } from './http.ts';
-import type { Health, PaginatedEvents, Event, Category, Article, PaginatedArticles } from './types.ts';
+import type { Health, PaginatedEvents, Event, Category, Article, PaginatedArticles, SiteConfig, Promotion } from './types.ts';
 import type { CatalogQuery } from '../domain/catalog.ts';
 
 function internalBase(): string {
@@ -21,7 +21,11 @@ export async function getBackendHealth(): Promise<Health> {
 }
 
 export function getPublishedEvents(page = 1, limit = 10, filters: CatalogQuery = {}): Promise<PaginatedEvents> {
-  const query = new URLSearchParams({ page: String(page), limit: String(limit), ...filters });
+  const query = new URLSearchParams({ page: String(page), limit: String(limit) });
+  for (const [key, value] of Object.entries(filters)) {
+    if (Array.isArray(value)) value.forEach(item => query.append(key, item));
+    else if (value) query.set(key, value);
+  }
   return readJson<PaginatedEvents>(`${internalBase()}/events/?${query}`);
 }
 
@@ -42,4 +46,11 @@ export function getArticleCategories(): Promise<string[]> {
 }
 export function getPublishedArticle(slug: string): Promise<Article> {
   return readJson<Article>(`${internalBase()}/articles/${encodeURIComponent(slug)}`);
+}
+
+export function getSiteConfig(): Promise<SiteConfig> {
+  return readJson<SiteConfig>(`${internalBase()}/site-config`);
+}
+export function getPromotions(): Promise<Promotion[]> {
+  return readJson<Promotion[]>(`${internalBase()}/promotions`);
 }

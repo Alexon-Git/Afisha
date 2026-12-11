@@ -303,3 +303,75 @@ dd { margin: var(--space-1) 0 0; font-size: 18px; overflow-wrap: anywhere; }
 /* Home: SEO H1 plus the brand slogan kept as a prominent line */
 .hero h1 { font-size: clamp(32px, 5vw, 56px); }
 .hero .slogan { margin: 0 0 var(--space-4); font-size: clamp(22px, 3.4vw, 34px); font-weight: 700; line-height: 1.25; color: var(--color-primary); }
+
+/* Home discovery extends the existing calendar without changing its controls. */
+.discovery { padding: clamp(20px, 4vw, 36px); margin-block: 36px; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card); box-shadow: var(--shadow-card); }
+.discovery-search { display: block; margin-top: 24px; font-size: 14px; font-weight: 650; }
+.discovery-search input { display: block; width: 100%; min-height: 50px; margin-top: 8px; padding: 10px 15px; border: 1px solid var(--color-border); border-radius: var(--radius-control); }
+.discovery fieldset { border: 0; padding: 0; margin: 24px 0 0; }
+.discovery legend { font-weight: 700; margin-bottom: 10px; }
+.discovery-chips { display: flex; flex-wrap: wrap; gap: 9px; }
+.discovery-chips button { min-height: 44px; padding: 8px 16px; border-radius: var(--radius-pill); color: var(--color-text); background: var(--color-surface-muted); border-color: var(--color-border); font-size: 14px; }
+.discovery-chips button:hover { color: var(--color-primary); background: var(--color-primary-soft); }
+.discovery-chips button.selected { color: #fff; background: var(--color-primary); border-color: var(--color-primary); }
+.free-choice { display: flex; align-items: center; flex-wrap: wrap; gap: 9px; margin-top: 25px; font-weight: 650; }
+.free-choice input { width: 20px; height: 20px; accent-color: var(--color-primary); }
+.preview-tag { display: inline-flex; padding: 3px 9px; color: var(--color-primary); background: var(--color-primary-soft); border-radius: var(--radius-pill); font-size: 11px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; vertical-align: middle; }
+.discovery-note { color: var(--color-text-muted); margin: 18px 0 0; }
+.discovery-actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 24px; }
+.ad-carousel { display: flex; justify-content: space-between; gap: 20px; min-height: 260px; margin: 38px 0 48px; padding: clamp(26px, 5vw, 48px); border-radius: var(--radius-panel); background: linear-gradient(120deg, #e8e5ff, #f8f7ff 62%, #fff); border: 1px dashed #b5adea; }
+.ad-carousel-content { max-width: 700px; }
+.ad-carousel .eyebrow { margin-top: 22px; }
+.ad-carousel h2 { margin-top: 6px; }
+.ad-carousel p:not(.eyebrow) { color: var(--color-text-muted); }
+.ad-carousel a { color: var(--color-primary); font-weight: 650; }
+.ad-carousel-count { align-self: end; white-space: nowrap; color: var(--color-text-muted); font-size: 13px; }
+.ad-carousel-controls { display: flex; align-items: end; align-self: end; gap: 8px; white-space: nowrap; color: var(--color-text-muted); font-size: 13px; }
+.ad-carousel-controls button { min-width: 44px; padding: 8px; }
+.telegram-panel { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 24px; padding: clamp(26px, 5vw, 48px); margin-block: 42px; border-radius: var(--radius-panel); background: var(--color-primary-soft); }
+.telegram-panel h2 { margin-top: 14px; }
+.telegram-panel p { margin-bottom: 0; color: var(--color-text-muted); }
+.home-articles { margin-block: 44px 56px; }
+@media (max-width: 679px) { .ad-carousel { min-height: 0; flex-direction: column; } .ad-carousel-count { align-self: start; } .discovery-actions .button { flex: 1 1 100%; } }
+
+/* Home v2: compact page rhythm; the calendar component and its styles stay intact. */
+.home-v2 { padding-top: 24px; padding-bottom: 48px; }
+.home-seo-title { margin: 0 0 18px; font-size: clamp(20px, 2.5vw, 29px); line-height: 1.25; letter-spacing: -.5px; }
+.home-v2 .calendar-panel { margin: 24px 0 16px; }
+.home-events { margin-top: 28px; }
+.home-v2 .telegram-panel { margin-block: 36px; }
+.home-v2 .home-articles { margin-block: 36px; }
+.home-v2 .partner-panel { margin-block: 36px 0; }
+
+.home-carousel { position: relative; isolation: isolate; display: flex; align-items: end; min-height: clamp(350px, 42vw, 520px); overflow: hidden; border-radius: var(--radius-panel); background: #302679; color: #fff; }
+.home-carousel-image, .home-carousel-art, .home-carousel-shade { position: absolute; inset: 0; width: 100%; height: 100%; }
+.home-carousel-image { object-fit: cover; z-index: -3; }
+.home-carousel-art { z-index: -2; background: radial-gradient(circle at 79% 31%, #9d8aff 0 7%, transparent 7.3%), radial-gradient(circle at 82% 55%, #7964ef 0 17%, transparent 17.3%), radial-gradient(circle at 72% 45%, #5945bf 0 31%, transparent 31.3%), linear-gradient(120deg, #302679, #6554c9); }
+.home-carousel-image + .home-carousel-art { display: none; }
+.home-carousel-shade { z-index: -1; background: linear-gradient(90deg, rgba(20, 15, 58, .92), rgba(20, 15, 58, .58) 58%, rgba(20, 15, 58, .12)); }
+.home-carousel-content { position: relative; width: min(70%, 720px); padding: clamp(28px, 5vw, 58px); padding-bottom: 80px; }
+.home-carousel-label { display: inline-block; padding: 5px 12px; background: rgba(255,255,255,.2); border: 1px solid rgba(255,255,255,.4); border-radius: var(--radius-pill); font-size: 12px; font-weight: 700; }
+.home-carousel h2 { margin-top: 16px; font-size: clamp(30px, 4vw, 52px); line-height: 1.12; }
+.home-carousel p { max-width: 570px; color: rgba(255,255,255,.88); }
+.home-carousel .button { background: #fff; border-color: #fff; color: var(--color-primary); }
+.home-carousel .button:hover { background: var(--color-primary-soft); }
+.home-carousel-controls { position: absolute; right: 28px; bottom: 25px; display: flex; align-items: center; gap: 12px; font-size: 13px; font-weight: 700; }
+.home-carousel-controls button { min-width: 44px; min-height: 44px; padding: 7px; color: #fff; border-color: rgba(255,255,255,.55); background: rgba(255,255,255,.15); }
+.home-carousel-controls button:disabled { opacity: .45; }
+.home-carousel-dots { position: absolute; left: clamp(28px, 5vw, 58px); bottom: 32px; display: flex; gap: 8px; }
+.home-carousel-dots button { min-width: 22px; min-height: 22px; padding: 0; border: 0; background: transparent; }
+.home-carousel-dots button::after { content: ''; display: block; height: 5px; border-radius: 3px; background: rgba(255,255,255,.5); }
+.home-carousel-dots button.active::after { background: #fff; }
+
+.category-strip { min-width: 0; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--color-border); }
+.category-strip-heading { display: flex; justify-content: space-between; align-items: center; margin-bottom: 9px; font-size: 14px; font-weight: 700; }
+.category-scroll { min-width: 44px; padding: 5px 10px; min-height: 36px; background: var(--color-surface); color: var(--color-primary); border-color: var(--color-border); }
+.category-rail { display: flex; flex-wrap: nowrap; gap: 9px; max-width: 100%; overflow-x: auto; overflow-y: hidden; overscroll-behavior-inline: contain; scroll-snap-type: x proximity; scrollbar-width: thin; padding: 2px 2px 10px; touch-action: pan-x; }
+.category-rail button { flex: 0 0 auto; scroll-snap-align: start; min-height: 44px; padding: 8px 16px; color: var(--color-text); background: var(--color-surface); border-color: var(--color-border); border-radius: var(--radius-pill); white-space: nowrap; font-size: 14px; }
+.category-rail button:hover { color: var(--color-primary); background: var(--color-primary-soft); }
+.category-rail button.selected { color: #fff; border-color: var(--color-primary); background: var(--color-primary); }
+.chip-preview { margin-left: 4px; font-size: 10px; opacity: .75; text-transform: uppercase; }
+.category-strip-result { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 16px; margin-top: 8px; color: var(--color-text-muted); font-size: 13px; }
+.category-strip-result a { color: var(--color-primary); font-weight: 700; }
+.category-strip-result button { min-height: 36px; padding: 4px 10px; color: var(--color-primary); background: transparent; border: 0; }
+@media (max-width: 679px) { .home-v2 { padding-top: 18px; } .home-carousel { min-height: 430px; } .home-carousel-shade { background: linear-gradient(0deg, rgba(20,15,58,.92), rgba(20,15,58,.38)); } .home-carousel-content { width: 100%; padding: 24px 22px 82px; } .home-carousel h2 { font-size: 31px; } .home-carousel-controls { right: 16px; bottom: 17px; } .home-carousel-dots { left: 18px; bottom: 27px; } }

@@ -1,7 +1,8 @@
 """Simple test for event parsers."""
 import asyncio
+import os
 import sys
-sys.path.insert(0, '/Users/alexon/Партнерство/бизнес афиша/backend')
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 from app.parsers.bizafisha import BizafishaParser
 from app.parsers.wize import WizeParser

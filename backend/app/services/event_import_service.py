@@ -324,6 +324,10 @@ class EventImportService:
                         event_status='scheduled',
                         creator_id=user_id,
                     )
+                    if category_id:
+                        event.categories = [self.db.get(Category, category_id)]
+                    if category_id:
+                        event.categories = [self.db.get(Category, category_id)]
                     self.db.add(event)
                     self.db.flush()
             except Exception as exc:

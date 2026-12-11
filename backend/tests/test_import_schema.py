@@ -19,7 +19,7 @@ from app.database import Base
 from app.models import CandidateMatch, EventCandidate, ImportRun, ImportSource
 from test_event_metadata_migration import upgrade
 
-NEW = {'import_sources', 'import_runs', 'event_candidates', 'import_candidate_matches', 'articles', 'placement_requests'}
+NEW = {'import_sources', 'import_runs', 'event_candidates', 'import_candidate_matches', 'articles', 'placement_requests', 'event_categories', 'site_config', 'promotions', 'engagement_counts'}
 
 
 @pytest.fixture(scope='module', params=['sqlite', 'postgresql'])
@@ -62,17 +62,19 @@ def import_database(request, tmp_path_factory):
         upgrade(url, 'head')
         with engine.connect() as c:
             assert set(inspect(c).get_table_names()) == tables | NEW | {'alembic_version'}
-            assert c.execute(text('SELECT version_num FROM alembic_version')).scalar() == '0012_event_time_precision'
+            assert c.execute(text('SELECT version_num FROM alembic_version')).scalar() == '0014_promotion_metrics'
             for t in tables:
                 rows = c.execute(text(f'SELECT * FROM {t}')).mappings().all()
                 if t == 'events':
                     assert all(row['end_at'] is None for row in rows)
-                    rows = [{k: v for k, v in row.items() if k not in {'end_at','price_kind','price_amount','price_max','currency','time_specified'}} for row in rows]
+                    rows = [{k: v for k, v in row.items() if k not in {'end_at','price_kind','price_amount','price_max','currency','time_specified','audience','benefit','participants_expected','participants_qualifier','experts','price_terms','venue_name'}} for row in rows]
+                if t == "categories":
+                    rows = [row for row in rows if row["id"] in {old["id"] for old in before[t]}]
                 assert rows == before[t]
-                assert repr(([col for col in inspect(c).get_columns(t) if not (t == "events" and col["name"] in {"end_at","price_kind","price_amount","price_max","currency","time_specified"})], [i for i in inspect(c).get_indexes(t) if i['name'] != 'uq_organizers_name_ci'], inspect(c).get_foreign_keys(t))) == structure[t]
+                assert repr(([col for col in inspect(c).get_columns(t) if not (t == "events" and col["name"] in {"end_at","price_kind","price_amount","price_max","currency","time_specified","audience","benefit","participants_expected","participants_qualifier","experts","price_terms","venue_name"})], [i for i in inspect(c).get_indexes(t) if i['name'] != 'uq_organizers_name_ci'], inspect(c).get_foreign_keys(t))) == structure[t]
             assert compare_metadata(MigrationContext.configure(c, opts={'compare_type': True, 'compare_server_default': True}), Base.metadata) == []
             for t in NEW:
-                assert c.execute(text(f'SELECT count(*) FROM {t}')).scalar() == 0
+                assert c.execute(text(f'SELECT count(*) FROM {t}')).scalar() == (1 if t == 'event_categories' else 0)
         yield engine
     finally:
         engine.dispose()

@@ -82,7 +82,8 @@ def seed_database():
                     source=f"{SOURCE_PREFIX}events/{index + 1}",
                 )
                 db.add(Event(
-                    **payload.model_dump(), publication_status=PublicationStatus.PUBLISHED,
+                    **payload.model_dump(exclude={"category_ids"}), categories=[categories[index % len(categories)]],
+                    publication_status=PublicationStatus.PUBLISHED,
                     event_status=EventStatus.SCHEDULED, verified_at=datetime.now(timezone.utc),
                 ))
 

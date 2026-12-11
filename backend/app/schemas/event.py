@@ -65,6 +65,14 @@ class EventBase(PricingFields):
     location: str
     image_url: Optional[str] = None
     category_id: Optional[int] = None
+    category_ids: Optional[List[int]] = None
+    audience: Optional[str] = Field(default=None, max_length=2000)
+    benefit: Optional[str] = Field(default=None, max_length=4000)
+    participants_expected: Optional[int] = Field(default=None, ge=0)
+    participants_qualifier: Optional[str] = Field(default=None, max_length=300)
+    experts: Optional[str] = Field(default=None, max_length=2000)
+    price_terms: Optional[str] = Field(default=None, max_length=2000)
+    venue_name: Optional[str] = Field(default=None, max_length=500)
     price: Optional[int] = None
     rating: Optional[float] = None
     discount: Optional[int] = None
@@ -99,6 +107,14 @@ class EventUpdate(EventMetadataInput, PricingFields):
     location: Optional[str] = None
     image_url: Optional[str] = None
     category_id: Optional[int] = None
+    category_ids: Optional[List[int]] = None
+    audience: Optional[str] = Field(default=None, max_length=2000)
+    benefit: Optional[str] = Field(default=None, max_length=4000)
+    participants_expected: Optional[int] = Field(default=None, ge=0)
+    participants_qualifier: Optional[str] = Field(default=None, max_length=300)
+    experts: Optional[str] = Field(default=None, max_length=2000)
+    price_terms: Optional[str] = Field(default=None, max_length=2000)
+    venue_name: Optional[str] = Field(default=None, max_length=500)
     price: Optional[int] = Field(default=None, ge=0, le=2147483647)
     rating: Optional[float] = Field(default=None, ge=0, le=10)
     discount: Optional[int] = Field(default=None, ge=0, le=100)
@@ -123,6 +139,7 @@ class Event(EventBase):
     id: int
     creator_id: Optional[int] = None
     category: Optional[Category] = None
+    categories: List[Category] = Field(default_factory=list)
     organizer_id: Optional[int] = None
     organizer: Optional[PublicOrganizer] = None
     event_url: Optional[str] = None
@@ -132,6 +149,11 @@ class Event(EventBase):
     event_status: EventStatus
 
     model_config = ConfigDict(from_attributes=True)
+
+    @model_validator(mode="after")
+    def category_ids_from_categories(self):
+        self.category_ids = [category.id for category in self.categories]
+        return self
 
     @field_validator("verified_at")
     @classmethod

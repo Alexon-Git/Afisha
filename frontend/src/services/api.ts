@@ -75,6 +75,15 @@ export interface Event {
   location: string;
   image_url?: string | null;
   category_id?: number | null;
+  category_ids?: number[];
+  categories?: Category[];
+  audience?: string | null;
+  benefit?: string | null;
+  participants_expected?: number | null;
+  participants_qualifier?: string | null;
+  experts?: string | null;
+  price_terms?: string | null;
+  venue_name?: string | null;
   category?: Category | null;
   creator_id?: number;
   verified_at?: string | null;
@@ -119,6 +128,15 @@ export interface EventCreate {
   location: string;
   image_url?: string | null;
   category_id?: number | null;
+  category_ids?: number[];
+  categories?: Category[];
+  audience?: string | null;
+  benefit?: string | null;
+  participants_expected?: number | null;
+  participants_qualifier?: string | null;
+  experts?: string | null;
+  price_terms?: string | null;
+  venue_name?: string | null;
   price?: number | null;
   price_kind?: 'unknown' | 'free' | 'fixed' | 'from' | 'range' | 'by_request';
   price_amount?: string | null;
@@ -142,6 +160,15 @@ export interface EventUpdate {
   location?: string;
   image_url?: string | null;
   category_id?: number | null;
+  category_ids?: number[];
+  categories?: Category[];
+  audience?: string | null;
+  benefit?: string | null;
+  participants_expected?: number | null;
+  participants_qualifier?: string | null;
+  experts?: string | null;
+  price_terms?: string | null;
+  venue_name?: string | null;
   price?: number | null;
   price_kind?: 'unknown' | 'free' | 'fixed' | 'from' | 'range' | 'by_request';
   price_amount?: string | null;
@@ -337,4 +364,23 @@ export const articleErrorMessage = (error: any): string => {
   if (detail?.fields) return Object.entries(detail.fields).map(([k, v]) => `${k}: ${v}`).join('; ');
   if (Array.isArray(detail)) return detail.map((d: any) => `${(d.loc || []).slice(1).join('.')}: ${d.msg}`).join('; ');
   return typeof detail === 'string' ? detail : 'Ошибка запроса';
+};
+
+export interface Promotion {
+  id: number; event_id: number | null; external_url: string | null; image_url: string | null;
+  title: string; cta: string; starts_at: string | null; ends_at: string | null;
+  sort_order: number; is_active: boolean; is_ad: boolean; label: string | null; erid: string | null;
+}
+export type PromotionPayload = Omit<Promotion, 'id'>;
+export interface SiteConfig { telegram_url: string | null; utm_source: string; }
+export interface EngagementRow { target_type: 'event' | 'promotion'; target_id: number; kind: 'view' | 'click'; count: number; }
+export const promotionsApi = {
+  list: () => api.get<Promotion[]>('/admin/promotions'),
+  create: (data: PromotionPayload) => api.post<Promotion>('/admin/promotions', data),
+  update: (id: number, data: PromotionPayload) => api.put<Promotion>(`/admin/promotions/${id}`, data),
+  delete: (id: number) => api.delete(`/admin/promotions/${id}`),
+  upload: (file: File) => { const form = new FormData(); form.append('file', file); return api.post<{ image_url: string }>('/admin/promotions/upload-image', form); },
+  settings: () => api.get<SiteConfig>('/admin/site-config'),
+  saveSettings: (data: SiteConfig) => api.put<SiteConfig>('/admin/site-config', data),
+  engagement: () => api.get<EngagementRow[]>('/admin/engagement'),
 };

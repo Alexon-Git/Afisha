@@ -22,10 +22,10 @@ export function EventGrid({ events }: { events: Event[] }) {
   if (!visible.length) return <EmptyState title="Мероприятий пока нет" text="Попробуйте другие даты или категорию. Новые встречи появятся после редакционной проверки." />;
   return <div className="event-grid">{visible.map(event => <article className="event-card" key={event.id}>
     <a className="poster-link" href={`/events/${event.id}`} tabIndex={-1} aria-hidden="true"><Poster url={event.image_url} title={event.title} /></a>
-    <div className="card-body"><CategoryBadge>{event.category?.name || 'Деловое мероприятие'}</CategoryBadge>
+    <div className="card-body"><CategoryBadge>{event.category?.name || event.categories?.[0]?.name || 'Деловое мероприятие'}</CategoryBadge>
       <h3><a href={`/events/${event.id}`}>{event.title}</a></h3>
       <p className="event-time"><EventDate value={event.datetime} endAt={event.end_at} timeSpecified={event.time_specified !== false} /></p>
-      <p className="location">{event.location}</p><Status event={event} />
+      <p className="location">{event.venue_name || event.location}</p>{event.audience && <p>{event.audience}</p>}<Status event={event} />
       <div className="card-bottom"><span>{formatEventPrice(event)}</span><a href={`/events/${event.id}`} aria-label={`Подробнее о мероприятии «${event.title}»`}>Подробнее <span aria-hidden="true">↗</span></a></div>
     </div>
   </article>)}</div>;

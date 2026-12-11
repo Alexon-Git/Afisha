@@ -21,6 +21,10 @@ def read_events(
     date_from: Optional[str] = Query(None, description="YYYY-MM-DD, inclusive; alone selects one day"),
     date_to: Optional[str] = Query(None, description="YYYY-MM-DD, inclusive; alone selects one day"),
     category: Optional[str] = Query(None),
+    categories: Optional[list[str]] = Query(None),
+    months: Optional[list[str]] = Query(None),
+    cost: Optional[str] = Query(None),
+    search: Optional[str] = Query(None),
     sort: Optional[str] = Query("asc", description="asc | desc"),
     event_service: EventService = Depends(get_event_service),
 ):
@@ -32,6 +36,10 @@ def read_events(
             date_from=date_from,
             date_to=date_to,
             category=category,
+            categories=categories,
+            months=months,
+            cost=cost,
+            search=search,
             sort=sort,
         )
     except InvalidDateFilterError as exc:

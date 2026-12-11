@@ -84,7 +84,7 @@ def test_pricing_migration_and_orm(time_database):
     with engine.connect() as c: assert c.execute(text(table_id_sql)).scalar() == table_id
     with engine.connect() as c:
         rows = [dict(row) for row in c.execute(text('SELECT * FROM events ORDER BY id')).mappings()]
-        assert [{k:v for k,v in row.items() if k not in {'price_kind','price_amount','price_max','currency','time_specified'}} for row in rows] == original
+        assert [{k:v for k,v in row.items() if k not in {'price_kind','price_amount','price_max','currency','time_specified','audience','benefit','participants_expected','participants_qualifier','experts','price_terms','venue_name'}} for row in rows] == original
     from sqlalchemy.orm import Session
     with Session(engine) as db:
         assert [(db.get(Event,i).price_kind,db.get(Event,i).price) for i in [1,2,3]]==[('unknown',None),('free',0),('fixed',1500)]
