@@ -56,7 +56,29 @@ class PricingFields(BaseModel):
     currency: Optional[str] = None
 
 
-class EventBase(PricingFields):
+RegistrationAction = Literal['apply', 'register', 'buy_ticket', 'details']
+
+
+class RegistrationFields(BaseModel):
+    registration_url: Optional[str] = None
+    registration_action: Optional[RegistrationAction] = None
+
+    @field_validator('registration_url')
+    @classmethod
+    def registration_url_is_http(cls, value):
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            return None
+        parts = urlsplit(value)
+        if (parts.scheme not in ('http', 'https') or not parts.netloc or '@' in parts.netloc
+                or len(value) > 2048 or any(ord(char) < 33 for char in value)):
+            raise ValueError('Registration link must be an http(s) address')
+        return value
+
+
+class EventBase(PricingFields, RegistrationFields):
     title: str
     description: Optional[str] = None
     datetime: EventInstant
@@ -98,7 +120,7 @@ class EventCreate(EventBase, EventMetadataInput):
     discount: Optional[int] = Field(default=None, ge=0, le=100)
 
 
-class EventUpdate(EventMetadataInput, PricingFields):
+class EventUpdate(EventMetadataInput, PricingFields, RegistrationFields):
     title: Optional[str] = None
     description: Optional[str] = None
     datetime: Optional[EventInstant] = None

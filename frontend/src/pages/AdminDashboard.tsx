@@ -12,6 +12,7 @@ import {
   organizersApi,
   Organizer,
   PublicationStatus,
+  AdminEventScope,
   EventStatus,
 } from '../services/api';
 import {
@@ -54,7 +55,8 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
   const { id: routeEventId } = useParams();
   const [events, setEvents] = useState<Event[]>([]);
   const [selectedEventIds, setSelectedEventIds] = useState<number[]>([]);
-  const [publicationFilter, setPublicationFilter] = useState<PublicationStatus | ''>('');
+  const [scope, setScope] = useState<AdminEventScope>('current');
+  const [scopeCounts, setScopeCounts] = useState<Partial<Record<AdminEventScope, number>>>({});
   const [bulkCategoryId, setBulkCategoryId] = useState<number | null>(null);
   const [bulkMessage, setBulkMessage] = useState('');
   const [categories, setCategories] = useState<Category[]>([]);
@@ -148,9 +150,8 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
     setEvents([]);
     const load = async () => {
       try {
-        const { data } = publicationFilter
-          ? await eventsApi.getAdminAll(page, 50, publicationFilter)
-          : await eventsApi.getAdminAll(page, 50);
+        const { data } = await eventsApi.getAdminAll(page, 50, undefined, scope);
+        eventsApi.getAdminCounts?.()?.then(res => { if (active) setScopeCounts(res.data); }).catch(() => undefined);
         if (!active) return;
         setTotalItems(data.total_items);
         setTotalPages(data.total_pages);
@@ -172,7 +173,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
     };
     load();
     return () => { active = false; };
-  }, [page, eventsVersion, publicationFilter]);
+  }, [page, eventsVersion, scope]);
 
   const bulkAction = async (action: 'publish' | 'unpublish' | 'category' | 'delete') => {
     if (!selectedEventIds.length) return;
@@ -702,11 +703,15 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
           </div>
 
           <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg bg-white p-4 shadow-sm">
-            <label className="text-sm text-gray-700">Статус публикации
-              <select className="input-field ml-2" value={publicationFilter} onChange={e => { setPublicationFilter(e.target.value as PublicationStatus | ''); setPage(1); }}>
-                <option value="">Все</option><option value="draft">Черновики</option><option value="published">Опубликованные</option><option value="archived">Архив</option>
-              </select>
-            </label>
+            <div role="tablist" aria-label="Мероприятия" className="flex flex-wrap gap-2">
+              {([['current', 'Актуальные'], ['past', 'Прошедшие'], ['drafts', 'Черновики'], ['all', 'Все']] as [AdminEventScope, string][]).map(([key, label]) => (
+                <button key={key} type="button" role="tab" aria-selected={scope === key}
+                  className={scope === key ? 'btn-primary' : 'btn-secondary'}
+                  onClick={() => { setScope(key); setPage(1); }}>
+                  {label}{scopeCounts[key] !== undefined ? ` (${scopeCounts[key]})` : ''}
+                </button>
+              ))}
+            </div>
             <span className="text-sm text-gray-600">Выбрано: {selectedEventIds.length}</span>
             <button type="button" className="btn-secondary" disabled={editorialBusy || !selectedEventIds.length} onClick={() => bulkAction('publish')}>Опубликовать</button>
             <button type="button" className="btn-secondary" disabled={editorialBusy || !selectedEventIds.length} onClick={() => bulkAction('unpublish')}>Снять с публикации</button>

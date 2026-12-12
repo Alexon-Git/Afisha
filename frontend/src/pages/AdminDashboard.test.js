@@ -67,12 +67,12 @@ test('uses server pages and displays totals without loading the whole catalog', 
   expect(button('Предыдущая').disabled).toBe(true);
   expect(container.querySelectorAll('button[aria-label^="Удалить Event"]')).toHaveLength(50);
   await click(button('Следующая'));
-  expect(eventsApi.getAdminAll).toHaveBeenLastCalledWith(2, 50);
+  expect(eventsApi.getAdminAll).toHaveBeenLastCalledWith(2, 50, undefined, 'current');
   expect(container.textContent).toContain('Страница 2 из 2');
   expect(container.querySelectorAll('button[aria-label^="Удалить Event"]')).toHaveLength(1);
   expect(button('Следующая').disabled).toBe(true);
   await click(button('Предыдущая'));
-  expect(eventsApi.getAdminAll).toHaveBeenLastCalledWith(1, 50);
+  expect(eventsApi.getAdminAll).toHaveBeenLastCalledWith(1, 50, undefined, 'current');
 });
 
 test('selects only the current page and reports partial bulk publication', async () => {
@@ -98,7 +98,7 @@ test('deleting the last event on a page returns to an existing page', async () =
   expect(eventsApi.delete).toHaveBeenCalledWith(51);
   expect(container.textContent).toContain('Страница 1 из 1');
   expect(container.textContent).toContain('Всего мероприятий: 50');
-  expect(eventsApi.getAdminAll).toHaveBeenLastCalledWith(1, 50);
+  expect(eventsApi.getAdminAll).toHaveBeenLastCalledWith(1, 50, undefined, 'current');
 });
 
 test('creating an event from page two refreshes page one and the total', async () => {
@@ -114,7 +114,7 @@ test('creating an event from page two refreshes page one and the total', async (
   });
   await act(async () => Simulate.submit(form));
   expect(eventsApi.create).toHaveBeenCalledTimes(1);
-  expect(eventsApi.getAdminAll).toHaveBeenLastCalledWith(1, 50);
+  expect(eventsApi.getAdminAll).toHaveBeenLastCalledWith(1, 50, undefined, 'current');
   expect(container.textContent).toContain('Страница 1 из 2');
   expect(container.textContent).toContain('Всего мероприятий: 52');
   expect(container.querySelector('form')).toBeNull();

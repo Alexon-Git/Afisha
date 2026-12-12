@@ -1,5 +1,7 @@
 """Service for importing events from external sources."""
+import json
 import logging
+from decimal import Decimal
 import asyncio
 import time
 from typing import List, Dict, Any
@@ -23,6 +25,8 @@ from ..parsers.infopro54 import Infopro54Parser
 from ..parsers.p1_aggregators import ExpoAfishaParser, DeloMbaParser
 from .event_classifier import classify, normalize_source_category, resolve_category_id
 from .event_service import EventService
+from ..schemas.event import RegistrationFields
+from ..utils.pricing import amount as money, from_legacy, normalize_pricing
 from .external_image import ImageFetchError, save_external_image
 
 logger = logging.getLogger(__name__)
@@ -307,6 +311,7 @@ class EventImportService:
                         organizer_id = self._find_or_create_organizer(
                             data['organizer_name'], data.get('organizer_public_contact')).id
                     # Category is set only if an existing ACTIVE category matches; never created here.
+                    facts = self._import_facts(data)
                     event = Event(
                         category_id=category_id,
                         title=title,
@@ -317,7 +322,8 @@ class EventImportService:
                         end_at=end_at,
                         location=data.get('location') or 'Уточняется',
                         organizer_id=organizer_id,
-                        price=data.get('price'),
+                        **facts,
+                        import_snapshot=json.dumps(self._snapshot(facts)),
                         source=raw_url,
                         event_url=data.get('event_url'),
                         publication_status='draft',  # Always draft for review
@@ -355,6 +361,108 @@ class EventImportService:
             raise
 
         return created_events, skipped
+
+    _FACT_GROUPS = {
+        'price': ('price_kind', 'price_amount', 'price_max', 'currency', 'price'),
+        'registration': ('registration_url', 'registration_action'),
+    }
+
+    @staticmethod
+    def _norm(value):
+        if value is None:
+            return None
+        if isinstance(value, Decimal):
+            return format(value.normalize(), 'f')
+        return str(value)
+
+    def _snapshot(self, facts: Dict[str, Any]) -> Dict[str, Any]:
+        return {name: self._norm(value) for name, value in facts.items()}
+
+    @staticmethod
+    def _import_facts(data: Dict[str, Any]) -> Dict[str, Any]:
+        """Validated price + registration fields from an imported card; invalid parts degrade to unknown/None."""
+        kind = data.get('price_kind') or 'unknown'
+        try:
+            if kind != 'unknown':
+                patch = {'price_kind': kind, 'price_amount': money(data.get('price_amount')),
+                         'price_max': money(data.get('price_max')), 'currency': data.get('currency')}
+                values = normalize_pricing({k: v for k, v in patch.items() if v is not None or k == 'price_kind'})
+            else:
+                values = {**from_legacy(data.get('price')), 'price': data.get('price')}
+                values = normalize_pricing({'price': data.get('price')})
+        except (ValueError, TypeError, ArithmeticError):
+            values = {**from_legacy(None), 'price': None}
+        try:
+            reg = RegistrationFields(registration_url=data.get('registration_url'),
+                                     registration_action=data.get('registration_action') if data.get('registration_url') else None)
+            registration = {'registration_url': reg.registration_url, 'registration_action': reg.registration_action}
+        except ValueError:
+            registration = {'registration_url': None, 'registration_action': None}
+        if registration['registration_url'] is None:
+            registration['registration_action'] = None
+        return {**values, **registration}
+
+    def _event_by_source(self, raw_url: str | None):
+        canon = canonical_url(raw_url)
+        if not canon:
+            return None
+        parts = urlsplit(canon)
+        prefix = f'{parts.scheme}://{parts.netloc}{parts.path}'
+        for event in self.db.scalars(select(Event).where(Event.source.istartswith(prefix, autoescape=True)).limit(200)):
+            if event.source and (event.source == raw_url or canonical_url(event.source) == canon):
+                return event
+        return None
+
+    def refresh_imported_facts(self, parsed_events: List[ParsedEvent]) -> List[Dict[str, Any]]:
+        """Update price/registration of already imported events without duplicates.
+
+        A group is overwritten only if the editor has not changed it since the last import
+        (current values equal the stored snapshot; legacy rows without a snapshot only when empty).
+        Nothing else on the event is touched; publication state is unchanged.
+        """
+        report = []
+        for parsed in parsed_events:
+            event = self._event_by_source(parsed.event_url or parsed.source_url)
+            if event is None:
+                continue
+            facts = self._import_facts(parsed.to_dict())
+            try:
+                snap = json.loads(event.import_snapshot) if event.import_snapshot else None
+            except ValueError:
+                snap = None
+            new_snap = dict(snap or {})
+            changed, kept = [], []
+            for group, names in self._FACT_GROUPS.items():
+                current = {name: self._norm(getattr(event, name)) for name in names}
+                wanted = {name: self._norm(facts[name]) for name in names}
+                if current == wanted:
+                    new_snap.update(wanted)
+                    continue
+                if snap is not None and all(name in snap for name in names):
+                    untouched = current == {name: snap[name] for name in names}
+                else:
+                    untouched = all(value in (None, 'unknown') for value in current.values())
+                if not untouched:
+                    kept.append(group)
+                    continue
+                for name in names:
+                    setattr(event, name, facts[name])
+                new_snap.update(wanted)
+                changed.append(group)
+            serialized = json.dumps(new_snap)
+            if changed or serialized != (event.import_snapshot or None):
+                event.import_snapshot = serialized
+            if changed or kept:
+                report.append({'event_id': event.id, 'title': event.title, 'updated': changed, 'kept_manual': kept})
+        self.db.commit()
+        return report
+
+    async def refresh_source_facts(self) -> List[Dict[str, Any]]:
+        parsed: List[ParsedEvent] = []
+        for parser in self.parsers:
+            if isinstance(parser, BizafishaParser):
+                parsed.extend(await parser.fetch_events())
+        return self.refresh_imported_facts(parsed)
 
     def _find_or_create_organizer(self, name: str, public_contact: str | None = None) -> Organizer:
         """Find existing organizer or create new one."""

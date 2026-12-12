@@ -12,6 +12,7 @@ from .base import BaseParser, ParsedEvent
 from .source_dates import visible_date
 from ..services.event_classifier import classify
 from .event_facts import event_json_ld, event_date_label
+from .bizafisha_facts import parse_price, parse_registration
 
 
 class BizafishaParser(BaseParser):
@@ -207,8 +208,8 @@ class BizafishaParser(BaseParser):
         # the word "предприниматель" alone is not a signal.
         category = classify(title).slug
 
-        # Try to find price info
-        # This is a placeholder - needs actual HTML structure
+        pricing = parse_price(soup, facts)
+        registration_url, registration_action = parse_registration(soup, url)
 
         if not title:
             return None
@@ -223,9 +224,15 @@ class BizafishaParser(BaseParser):
             location=location,
             organizer_name=organizer,
             category=category,
-            price=None,
+            price=pricing['price'],
             image_url=image_url,
             event_url=url,
             date_label=event_date_label(facts),
             event_date=event_date,
+            price_kind=pricing['price_kind'],
+            price_amount=pricing['price_amount'],
+            price_max=pricing['price_max'],
+            currency=pricing['currency'],
+            registration_url=registration_url,
+            registration_action=registration_action,
         )

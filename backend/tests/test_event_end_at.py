@@ -35,7 +35,7 @@ def test_migration_and_period_http_contract(time_database, monkeypatch, tmp_path
         row = dict(db.execute(text('SELECT * FROM events WHERE id=1')).mappings().one())
         assert row.pop('end_at') is None
         assert row.pop('time_specified') in (1, True)
-        for name in ('audience','benefit','participants_expected','participants_qualifier','experts','price_terms','venue_name'):
+        for name in ('audience','benefit','participants_expected','participants_qualifier','experts','price_terms','venue_name','registration_url','registration_action','import_snapshot'):
             assert row.pop(name) is None
         assert row.pop('price_kind') == 'unknown'
         for name in ('price_amount','price_max','currency'):

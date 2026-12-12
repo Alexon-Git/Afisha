@@ -103,6 +103,8 @@ export interface Event {
   source?: string | null;
 }
 
+export type AdminEventScope = 'current' | 'past' | 'drafts' | 'all';
+
 export interface PaginatedEventsResponse {
   items: Event[];
   page: number;
@@ -200,8 +202,9 @@ export interface TokenResponse {
 }
 
 export const eventsApi = {
-  getAdminAll: (page = 1, limit = 50, publication_status?: PublicationStatus | '') =>
-    api.get<PaginatedEventsResponse>('/admin/events/', { params: { page, limit, ...(publication_status ? { publication_status } : {}) } }),
+  getAdminAll: (page = 1, limit = 50, publication_status?: PublicationStatus | '', scope?: AdminEventScope) =>
+    api.get<PaginatedEventsResponse>('/admin/events/', { params: { page, limit, ...(publication_status ? { publication_status } : {}), ...(scope ? { scope } : {}) } }),
+  getAdminCounts: () => api.get<Record<AdminEventScope, number>>('/admin/events/counts'),
   bulk: (ids: number[], action: 'publish' | 'unpublish' | 'category' | 'delete', category_id?: number, confirmed = false) =>
     api.post<{ processed_count: number; skipped_count: number; error_count: number; results: { id: number; outcome: string; reason: string }[] }>(
       '/admin/events/bulk', { ids, action, category_id, confirmed }),
