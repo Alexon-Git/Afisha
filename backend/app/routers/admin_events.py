@@ -149,13 +149,20 @@ def list_events(page: int = 1, limit: int = 10, date: Optional[str] = None,
                 date_from: Optional[str] = None, date_to: Optional[str] = None,
                 category: Optional[str] = None, sort: Optional[str] = "asc",
                 publication_status: Optional[str] = None,
+                scope: Optional[Literal['current', 'past', 'drafts', 'all']] = None,
                 service: EventService = Depends(get_event_service)):
     try:
         return service.list_events(page=page, limit=limit, date=date, date_from=date_from,
                                    date_to=date_to, category=category, sort=sort, include_unpublished=True,
-                                   publication_status=publication_status)
+                                   publication_status=publication_status, scope=scope)
     except InvalidDateFilterError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+
+@router.get("/counts")
+def scope_counts(category: Optional[str] = None, service: EventService = Depends(get_event_service)):
+    """Tab counters computed on the backend over the whole data set."""
+    return service.count_scopes(category=category)
 
 
 @router.get("/{event_id}", response_model=Event)

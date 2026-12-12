@@ -17,11 +17,12 @@ from zoneinfo import ZoneInfo
 
 from fastapi import UploadFile
 from PIL import Image, ImageOps, UnidentifiedImageError
-from sqlalchemy import DateTime, asc, bindparam, desc, func, or_, select, and_
+from sqlalchemy import DateTime, and_, asc, bindparam, case, desc, func, not_, or_, select, true
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, joinedload
 
 from ..utils.pricing import FIELDS as PRICE_FIELDS, normalize_pricing
+from .event_relevance import current_clause
 from ..models.category import Category
 from ..models.event import Event
 from ..models.event_status import EventStatus, PublicationStatus
@@ -62,6 +63,8 @@ class EventService:
         sort: Optional[str] = "asc",
         include_unpublished: bool = False,
         publication_status: Optional[str] = None,
+        scope: Optional[str] = None,
+        now: Optional[datetime] = None,
     ) -> Dict[str, object]:
         """Return paginated events according to provided filters."""
 
@@ -76,6 +79,8 @@ class EventService:
                 filters.append(Event.publication_status == PublicationStatus(publication_status))
             except ValueError as exc:
                 raise InvalidDateFilterError('Invalid publication status') from exc
+        if scope:
+            filters.append(self._scope_clause(scope, now))
         if category:
             category_obj = self._session.scalar(
                 select(Category).where(Category.slug == category, Category.is_active.is_(True))
@@ -152,6 +157,35 @@ class EventService:
             "total_items": total_items,
             "total_pages": total_pages,
         }
+
+    @staticmethod
+    def _scope_clause(scope: str, now: Optional[datetime] = None):
+        """Admin tabs: current / past are published only; drafts ignore dates; all is unfiltered."""
+        published = Event.publication_status == PublicationStatus.PUBLISHED
+        if scope == "current":
+            return and_(published, current_clause(now))
+        if scope == "past":
+            return and_(published, not_(current_clause(now)))
+        if scope == "drafts":
+            return Event.publication_status == PublicationStatus.DRAFT
+        if scope == "all":
+            return true()
+        raise InvalidDateFilterError("Invalid scope")
+
+    def count_scopes(self, *, category: Optional[str] = None, now: Optional[datetime] = None) -> Dict[str, int]:
+        """Counters for all admin tabs over the whole data set (not the current page)."""
+        names = ("current", "past", "drafts", "all")
+        conditions = []
+        if category:
+            category_obj = self._session.scalar(
+                select(Category).where(Category.slug == category, Category.is_active.is_(True)))
+            if not category_obj:
+                return {name: 0 for name in names}
+            conditions.append(Event.category_id == category_obj.id)
+        columns = [func.coalesce(func.sum(case((self._scope_clause(name, now), 1), else_=0)), 0)
+                   for name in names]
+        row = self._session.execute(select(*columns).where(*conditions)).one()
+        return {name: int(value) for name, value in zip(names, row)}
 
     def get_event(self, event_id: int, *, include_unpublished: bool = False) -> Event:
         stmt = select(Event).options(joinedload(Event.category), joinedload(Event.organizer), joinedload(Event.categories)).where(Event.id == event_id)
