@@ -32,6 +32,9 @@ class Event(Base):
     price_amount = Column(ExactMoney(), nullable=True)
     price_max = Column(ExactMoney(), nullable=True)
     currency = Column(String(3), nullable=True)
+    registration_url = Column(String(2048), nullable=True)
+    registration_action = Column(String(16), nullable=True)
+    import_snapshot = Column(Text, nullable=True)  # JSON of facts last written by the importer (manual-edit detection)
     __table_args__ = (
         CheckConstraint(SHAPE_SQL, name='ck_events_pricing_shape').ddl_if(dialect='postgresql'),
         CheckConstraint(sqlite_shape(SHAPE_SQL), name='ck_events_pricing_shape').ddl_if(dialect='sqlite'),

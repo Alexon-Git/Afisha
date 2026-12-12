@@ -22,6 +22,12 @@ class ParsedEvent:
     event_url: Optional[str]
     date_label: Optional[str] = None
     event_date: Optional[str] = None  # ISO local date, time confirmed by editor
+    price_kind: str = 'unknown'  # unknown|free|fixed|from|range|by_request
+    price_amount: Optional[str] = None
+    price_max: Optional[str] = None
+    currency: Optional[str] = None
+    registration_url: Optional[str] = None  # event page (+form anchor) or external link; never a POST address
+    registration_action: Optional[str] = None  # apply|register|buy_ticket|details
 
     def to_dict(self):
         """Convert to dictionary for API response."""
@@ -40,6 +46,12 @@ class ParsedEvent:
             'event_url': self.event_url,
             'date_label': self.date_label,
             'event_date': self.event_date,
+            'price_kind': self.price_kind,
+            'price_amount': self.price_amount,
+            'price_max': self.price_max,
+            'currency': self.currency,
+            'registration_url': self.registration_url,
+            'registration_action': self.registration_action,
         }
 
 

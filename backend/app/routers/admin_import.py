@@ -36,6 +36,12 @@ class ImportedEventData(BaseModel):
     organizer_public_contact: str | None = None
     category: str | None = None
     price: int | None = None
+    price_kind: str = 'unknown'
+    price_amount: str | None = None
+    price_max: str | None = None
+    currency: str | None = None
+    registration_url: str | None = None
+    registration_action: str | None = None
     image_url: str | None = None
     image_use_allowed: bool = False
     category_id: int | None = None
@@ -96,6 +102,18 @@ async def fetch_events_from_sources(
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error fetching events: {str(e)}")
+
+
+@router.post("/refresh-facts")
+async def refresh_imported_facts(
+    current_user: User = Depends(get_current_admin_user),
+    db: Session = Depends(get_db),
+):
+    """Re-read Bizafisha pages and update price/registration of imported events (manual edits are kept)."""
+    try:
+        return {"updated": await EventImportService(db).refresh_source_facts()}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error refreshing events: {str(e)}")
 
 
 @router.post("/create")
