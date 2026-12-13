@@ -337,7 +337,7 @@ dd { margin: var(--space-1) 0 0; font-size: 18px; overflow-wrap: anywhere; }
 /* Home v2: compact page rhythm; the calendar component and its styles stay intact. */
 .home-v2 { padding-top: 24px; padding-bottom: 48px; }
 .home-seo-title { margin: 0 0 18px; font-size: clamp(20px, 2.5vw, 29px); line-height: 1.25; letter-spacing: -.5px; }
-.home-v2 .calendar-panel { margin: 24px 0 16px; border-bottom-color: transparent; box-shadow: none; background: linear-gradient(180deg, var(--color-surface) 0%, var(--color-surface) 62%, rgba(255,255,255,0) 100%); }
+.home-v2 .calendar-panel { margin: 24px 0 16px; border-bottom-left-radius: 0; border-bottom-right-radius: 0; border-bottom-color: transparent; box-shadow: none; background: linear-gradient(180deg, var(--color-surface) 0%, var(--color-surface) 62%, rgba(255,255,255,0) 100%); }
 .home-events { margin-top: 28px; }
 .home-v2 .telegram-panel { margin-block: 36px; }
 .home-v2 .home-articles { margin-block: 36px; }
