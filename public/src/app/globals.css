@@ -121,7 +121,6 @@ button:disabled { opacity: .7; cursor: wait; }
 .section-heading { display: flex; justify-content: space-between; align-items: end; gap: var(--space-5); margin-top: var(--space-3); }
 .section-heading p { color: var(--color-text-muted); margin: 0 0 var(--space-2); }
 .section-heading > a { min-height: 44px; display: flex; align-items: center; white-space: nowrap; font-size: 14px; font-weight: 650; color: var(--color-primary); }
-.date-note { font-size: 13px; color: var(--color-text-muted); max-width: 760px; margin-block: var(--space-4) 28px; }
 
 .calendar-panel, .category-panel, .partner-panel { margin-block: 36px var(--space-12); }
 .calendar-panel { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-card); padding: clamp(20px, 4vw, 36px); box-shadow: var(--shadow-card); }

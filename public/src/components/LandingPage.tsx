@@ -5,7 +5,7 @@ import { catalogLink, type Search } from '../domain/catalog';
 import { calendarToday } from '../domain/dates';
 import { availableLandings, landingForPath, landingIndexable, landingMetadata, landingPageQuery, landingPath, type Landing } from '../domain/landing';
 import { breadcrumbJsonLd } from '../domain/seo';
-import { EventGrid, DateNote } from './Events';
+import { EventGrid } from './Events';
 import { EmptyState } from './ui';
 import { ArticleLinks, loadArticles } from './ArticleLinks';
 import { LANDING_TEXT, articlesForLanding } from '../domain/interlinking';
@@ -58,7 +58,6 @@ export async function LandingView({ path, searchParams }: { path: string; search
     <div className="page-heading"><p className="eyebrow">Новосибирск · деловые события</p><h1>{landing.h1}</h1><p className="intro">{landing.intro}</p></div>
     <nav className="quick-filters" aria-label="Быстрый выбор даты">{[['today', 'Сегодня'], ['tomorrow', 'Завтра'], ['weekend', 'Выходные']].map(([value, label]) => <a key={value} href={catalogLink({ category, date: value })}>{label}</a>)}</nav>
     <div className="section-heading"><h2>Ближайшие мероприятия</h2><p>Найдено {result.total_items}</p></div>
-    <DateNote />
     {result.total_items === 0
       ? <EmptyState title="Ближайших мероприятий пока нет" text="Новые события появятся после редакционной проверки. Загляните в общий каталог." />
       : <EventGrid events={result.items} />}

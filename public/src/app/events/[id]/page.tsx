@@ -7,7 +7,7 @@ import { eventId } from '../../../domain/catalog';
 import { eventJsonLd, eventMetadata, pageMetadata } from '../../../domain/seo';
 import { externalUrl } from '../../../domain/safety';
 import { landingByCategory } from '../../../domain/landing';
-import { EventDate, Status, DateNote, ApiError } from '../../../components/Events';
+import { EventDate, Status, ApiError } from '../../../components/Events';
 import { Poster } from '../../../components/Poster';
 import { EventViewTracker } from '../../../components/EventViewTracker';
 import { Button, CategoryBadge } from '../../../components/ui';
@@ -69,7 +69,7 @@ export default async function EventPage({ params }: Props) {
         <dt>Дата и время</dt><dd><EventDate value={event.datetime} endAt={event.end_at} timeSpecified={event.time_specified !== false} /></dd><dt>Место</dt><dd>{event.location}</dd>
         {event.organizer?.name && <><dt>Организатор</dt><dd>{event.organizer.name}</dd></>}
         <dt>Стоимость</dt><dd>{formatEventPrice(event)}{event.price_terms && <span> · {event.price_terms}</span>}</dd>
-      </dl><DateNote />
+      </dl>
       {active && url ? <Button href={`/api/out/events/${event.id}`} external>Перейти к регистрации ↗</Button> : <p className="notice">{active ? 'Ссылка на регистрацию уточняется.' : 'Регистрация приостановлена. Проверьте актуальную информацию в первоисточнике.'}</p>}
     </aside></div>
     <ArticleLinks articles={articles} heading="Полезно перед встречей" id="event-articles-heading" />

@@ -1,6 +1,6 @@
 import { getCategories, getPublishedEvents, getPublishedArticles, getPromotions, getSiteConfig } from '../api/server';
 import { calendarToday } from '../domain/dates';
-import { EventGrid, ApiError, DateNote } from '../components/Events';
+import { EventGrid, ApiError } from '../components/Events';
 import { HomeDiscovery } from '../components/HomeDiscovery';
 import { HomeAdCarousel } from '../components/HomeAdCarousel';
 import { ArticleCard } from '../components/ui';
@@ -37,7 +37,6 @@ export default async function HomePage() {
     <HomeAdCarousel promotions={promotions} />
     <section className="home-events" aria-labelledby="events-heading">
       <div className="section-heading"><div><h2 id="events-heading">Афиша города</h2></div><a href="/events">Весь каталог →</a></div>
-      <DateNote />
       <HomeDiscovery categories={allCategories}>{content}</HomeDiscovery>
       <LandingLinks landings={landings} eyebrow={false} />
     </section>

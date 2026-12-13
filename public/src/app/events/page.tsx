@@ -2,7 +2,7 @@ import { notFound, unstable_rethrow } from 'next/navigation';
 import { getCategories, getPublishedEvents } from '../../api/server';
 import { catalogLink, catalogQuery, catalogSeo, cleanSearch, type Search } from '../../domain/catalog';
 import { pageMetadata } from '../../domain/seo';
-import { EventGrid, ApiError, DateNote } from '../../components/Events';
+import { EventGrid, ApiError } from '../../components/Events';
 import { Filters } from '../../components/Filters';
 import { DateScroller } from '../../components/DateScroller';
 import { availableLandings } from '../../domain/landing';
@@ -30,7 +30,6 @@ export default async function Catalog({ searchParams }: { searchParams: Promise<
       <section className="calendar-panel" aria-label="Календарь"><DateScroller filters={filters} /></section>
       <Filters filters={filters} categories={categories} />
       <div className="section-heading"><h2>Мероприятия</h2><p>Найдено {result.total_items}</p></div>
-      <DateNote />
       <EventGrid events={result.items} />
       {result.total_pages > 1 && <nav className="pagination" aria-label="Страницы каталога">
         {page > 1 && <a href={catalogLink(filters, page - 1)} rel="prev">← Назад</a>}
