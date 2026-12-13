@@ -14,7 +14,7 @@ function upcomingMonths() {
     const date = new Date(Date.UTC(year, month - 1 + index, 1));
     const name = new Intl.DateTimeFormat('ru-RU', { month: 'long', timeZone: 'UTC' }).format(date);
     const label = name.charAt(0).toUpperCase() + name.slice(1);
-    return { value: date.toISOString().slice(0, 7), label: date.getUTCFullYear() === year ? label : `${label} ${date.getUTCFullYear()}` };
+    return { value: date.toISOString().slice(0, 7), label: index === 0 || date.getUTCMonth() === 0 ? `${label} ’${String(date.getUTCFullYear()).slice(-2)}` : label };
   });
 }
 
