@@ -36,10 +36,10 @@ export async function landingMeta(path: string, searchParams: Promise<Search>) {
 }
 
 /** Link cards to landings; renders nothing when none is available, so no link ever points to a 404. */
-export function LandingLinks({ landings, heading = 'Мероприятия по форматам', id = 'landing-links-heading' }: { landings: Landing[]; heading?: string; id?: string }) {
+export function LandingLinks({ landings, heading = 'Мероприятия по форматам', id = 'landing-links-heading', eyebrow = 'Разделы афиши' }: { landings: Landing[]; heading?: string; id?: string; eyebrow?: string | false }) {
   if (!landings.length) return null;
   return <section className="category-panel" aria-labelledby={id}>
-    <div className="section-heading"><div><p className="eyebrow">Разделы афиши</p><h2 id={id}>{heading}</h2></div></div>
+    <div className="section-heading"><div>{eyebrow && <p className="eyebrow">{eyebrow}</p>}<h2 id={id}>{heading}</h2></div></div>
     <div className="category-links">{landings.map(item => <a key={item.path} href={`/events/${item.path}`}>{item.short}<span aria-hidden="true">↗</span></a>)}</div>
   </section>;
 }
