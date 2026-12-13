@@ -1,9 +1,11 @@
 'use client';
 
-import { useState } from 'react';
-import type { Category } from '../api/types';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { Category, Event } from '../api/types';
 import { catalogLink } from '../domain/catalog';
 import { calendarToday } from '../domain/dates';
+import { fetchHomeEvents } from '../app/actions';
+import { EventGrid, ApiError } from './Events';
 
 const MONTHS_AHEAD = 7;
 
@@ -20,17 +22,29 @@ function upcomingMonths() {
 
 const toggleItem = (list: string[], item: string) => list.includes(item) ? list.filter(value => value !== item) : [...list, item];
 
-export function HomeDiscovery({ categories }: { categories: Category[] }) {
+export function HomeDiscovery({ categories, children }: { categories: Category[]; children: ReactNode }) {
   const [months, setMonths] = useState<string[]>([]);
   const [slugs, setSlugs] = useState<string[]>([]);
   const [free, setFree] = useState(false);
+  const [results, setResults] = useState<{ events: Event[] } | { error: true } | null>(null);
+  const [loading, setLoading] = useState(false);
+  const request = useRef(0);
   const active = categories.filter(category => category.is_active);
   const count = months.length + slugs.length + (free ? 1 : 0);
+  useEffect(() => {
+    const id = ++request.current;
+    if (count === 0) { setLoading(false); return; }
+    setLoading(true);
+    fetchHomeEvents({ months, categories: slugs, free })
+      .then(result => { if (id === request.current) { setResults(result); setLoading(false); } })
+      .catch(() => { if (id === request.current) { setResults({ error: true }); setLoading(false); } });
+  }, [months, slugs, free, count]);
+  const list = count === 0 || !results ? children : 'events' in results ? <EventGrid events={results.events} /> : <ApiError />;
   const href = catalogLink({ months: months.length ? months : undefined, categories: slugs.length ? slugs : undefined, cost: free ? 'free' : undefined });
   const reset = () => { setMonths([]); setSlugs([]); setFree(false); };
   const chip = (label: string, selected: boolean, onClick: () => void, key?: string) =>
     <button type="button" key={key || label} className={selected ? 'selected' : ''} aria-pressed={selected} onClick={onClick}>{label}</button>;
-  return <section className="home-filters" aria-label="Фильтры мероприятий">
+  return <><div className="calendar-panel"><section className="home-filters" aria-label="Фильтры мероприятий">
     <div className="filter-group"><span className="filter-title">Когда</span>
       <div className="filter-chips" role="group" aria-label="Месяцы, можно выбрать несколько">
         {chip('Все месяцы', months.length === 0, () => setMonths([]))}
@@ -46,8 +60,9 @@ export function HomeDiscovery({ categories }: { categories: Category[] }) {
     </div>
     <div className="filter-footer">
       <span className="filter-count" role="status">{count ? `Выбрано фильтров: ${count}` : 'Фильтры не выбраны'}</span>
-      {count > 0 && <a className="filter-apply" href={href}>Показать мероприятия →</a>}
+      {count > 0 && <a className="filter-apply" href={href}>Открыть в каталоге →</a>}
       <button type="button" className="filter-reset" onClick={reset} disabled={count === 0}>Сбросить</button>
     </div>
-  </section>;
+  </section></div>
+  <div className={loading ? 'home-results is-loading' : 'home-results'} aria-busy={loading}>{list}</div></>;
 }

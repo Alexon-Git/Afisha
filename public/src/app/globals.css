@@ -377,3 +377,5 @@ dd { margin: var(--space-1) 0 0; font-size: 18px; overflow-wrap: anywhere; }
 .filter-reset:disabled { opacity: .45; cursor: default; }
 @media (max-width: 679px) { .filter-chips button { padding: 8px 14px; } .filter-footer { flex-direction: column; align-items: stretch; gap: 10px; } .filter-reset { margin-left: 0; align-self: flex-end; order: 3; } }
 @media (max-width: 679px) { .home-v2 { padding-top: 18px; } .home-carousel { min-height: 430px; } .home-carousel-shade { background: linear-gradient(0deg, rgba(20,15,58,.92), rgba(20,15,58,.38)); } .home-carousel-content { width: 100%; padding: 24px 22px 82px; } .home-carousel h2 { font-size: 31px; } .home-carousel-controls { right: 16px; bottom: 17px; } .home-carousel-dots { left: 18px; bottom: 27px; } }
+.home-results { transition: opacity .15s; }
+.home-results.is-loading { opacity: .55; }

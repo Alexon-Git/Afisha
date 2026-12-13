@@ -38,8 +38,8 @@ export default async function HomePage() {
     <section className="home-events" aria-labelledby="events-heading">
       <div className="section-heading"><div><p className="eyebrow">Ближайшие мероприятия</p><h2 id="events-heading">Афиша города</h2></div><a href="/events">Весь каталог →</a></div>
       <DateNote />
-      <div className="calendar-panel"><HomeDiscovery categories={allCategories} /></div>
-      {content}<LandingLinks landings={landings} />
+      <HomeDiscovery categories={allCategories}>{content}</HomeDiscovery>
+      <LandingLinks landings={landings} />
     </section>
     <section id="telegram" className="telegram-panel"><div>{telegramUrl && <span className="preview-tag">Telegram</span>}<h2>Весь бизнес-движ города здесь</h2><p>{telegramUrl ? 'Анонсы и новости деловых событий.' : 'Канал пока не подключён. Актуальные мероприятия уже доступны в каталоге.'}</p></div><a className="button button-secondary" href={telegramUrl || '/events'} target={telegramUrl ? '_blank' : undefined} rel={telegramUrl ? 'noopener noreferrer' : undefined}>{telegramUrl ? 'Открыть Telegram ↗' : 'Смотреть каталог →'}</a></section>
     <section className="home-articles" aria-labelledby="articles-heading"><div className="section-heading"><div><p className="eyebrow">Полезное чтение</p><h2 id="articles-heading">Статьи для предпринимателей</h2></div><a href="/blog">Все статьи →</a></div>{articles.length > 0 ? <div className="article-grid">{articles.map(a => <ArticleCard key={a.slug} href={`/blog/${a.slug}`} title={a.title} excerpt={a.excerpt || ''} tag={a.category || undefined} image={imagePath(a.cover_image_url)} date={blogDate(a.published_at)} />)}</div> : <p className="date-note">Опубликованные статьи появятся здесь после редакционной проверки.</p>}</section>
