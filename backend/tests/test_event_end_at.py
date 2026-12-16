@@ -92,8 +92,10 @@ def test_migration_and_period_http_contract(time_database, monkeypatch, tmp_path
             assert client.put(path, json={'datetime':START,'end_at':END}).status_code == 200
             assert client.post(f'/admin/events/{eid}/verify').status_code == 200
             assert client.patch(f'/admin/events/{eid}/publication', json={'publication_status':'published'}).status_code == 200
-            assert client.put(path, json={'end_at':'2026-11-29T18:00:00+07:00'}).status_code == 422
-            assert client.get(path).json()['end_at'] == '2026-11-28T11:00:00Z'
+            edited_published = client.put(path, json={'end_at':'2026-11-29T18:00:00+07:00'})
+            assert edited_published.status_code == 200
+            assert edited_published.json()['publication_status'] == 'published'
+            assert edited_published.json()['end_at'] == '2026-11-29T11:00:00Z'
             assert client.patch(f'/admin/events/{eid}/publication', json={'publication_status':'draft'}).status_code == 200
             edited = client.put(path, json={'end_at':'2026-11-29T00:00:00+07:00'})
             assert edited.status_code == 200 and edited.json()['verified_at'] is None

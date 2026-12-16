@@ -115,7 +115,11 @@ def test_published_pricing_keeps_editorial_contract(event_api,event_sessions):
     r=event_api.put('/events/1',json={'price_kind':'range','price_amount':'100','price_max':'200','currency':'RUB'})
     assert r.status_code==200,r.text
     assert r.json()['verified_at']==published['verified_at'] and r.json()['publication_status']=='published'
-    assert event_api.put('/events/1',json={'title':'Critical'}).status_code==422
+    # Published events accept direct critical edits: verification is refreshed, not dropped.
+    critical=event_api.put('/events/1',json={'title':'Critical'})
+    assert critical.status_code==200,critical.text
+    assert critical.json()['title']=='Critical' and critical.json()['publication_status']=='published'
+    assert critical.json()['verified_at'] is not None
     assert event_api.put('/events/1',json={'price':0}).status_code==422
 
 

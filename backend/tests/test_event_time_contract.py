@@ -117,7 +117,12 @@ def test_empty_migration_and_http_contract(time_database, tmp_path, monkeypatch)
             response = client.put(f'/events/{identifier}', json={'datetime': '2026-11-11T09:00:00-08:00', 'description': 'Edited'})
             assert response.status_code == 200, response.text
             assert datetime.fromisoformat(response.json()['datetime']) == instant
-            assert client.put(f'/events/{identifier}', json={'datetime': '2026-11-12T01:00:00+07:00'}).status_code == 422
+            # A published event accepts a new instant directly and stays published.
+            moved = client.put(f'/events/{identifier}', json={'datetime': '2026-11-12T01:00:00+07:00'})
+            assert moved.status_code == 200, moved.text
+            assert moved.json()['publication_status'] == 'published'
+            assert datetime.fromisoformat(moved.json()['datetime']) == datetime(2026, 11, 11, 18, tzinfo=timezone.utc)
+            assert client.put(f'/events/{identifier}', json={'datetime': '2026-11-12T00:00:00+07:00'}).status_code == 200
             for title, moment in [('Before', '2026-11-11T23:59:59.999999+07:00'), ('Next', '2026-11-13T00:00:00+07:00'), ('Weekend', '2026-11-14T00:00:00+07:00'), ('Monday', '2026-11-16T00:00:00+07:00')]:
                 with sessions.begin() as db:
                     db.add(Event(title=title, datetime=datetime.fromisoformat(moment), location='NSK', publication_status='published'))

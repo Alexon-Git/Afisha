@@ -364,21 +364,29 @@ test('unsaved form changes disable verification and publication', async () => {
   expect(eventsApi.verify).not.toHaveBeenCalled();
 });
 
-test('publication and critical edit errors remain visible; no implicit draft or verification', async () => {
+test('publication errors remain visible; no implicit draft or verification', async () => {
   const form = await openEditor();
-  const rejection = { response: { status: 422, data: { detail: { fields: { datetime: 'Move to draft, edit, verify and republish' } } } } };
+  const rejection = { response: { status: 422, data: { detail: { fields: { verified_at: 'Explicit editorial verification is required' } } } } };
   eventsApi.changePublication.mockRejectedValue(rejection);
   await act(async () => Simulate.change(container.querySelector('[aria-label="Статус публикации"]'), { target: { value: 'published' } }));
   expect(container.querySelector('[role="alert"]').textContent).toContain('Не выполнены требования публикации');
-  expect(container.querySelector('[data-publication-error="datetime"]').textContent).toContain('Верните событие в черновик');
-  eventsApi.update.mockRejectedValue(rejection);
+  expect(container.querySelector('[data-publication-error="verified_at"]').textContent).toContain('Подтвердите редакторскую проверку');
+
+  // Published events are edited directly: a 422 stays visible and nothing is retried implicitly.
+  const validationError = { response: { status: 422, data: { detail: { fields: { location: 'A nonempty value is required' } } } } };
+  await act(async () => Simulate.change(container.querySelector('[aria-label="Статус публикации"]'), { target: { value: 'draft' } }));
+  eventsApi.changePublication.mockImplementationOnce(async (_, status) => ({ data: { ...rows[0], publication_status: status, verified_at: null } }));
+  await act(async () => Simulate.change(container.querySelector('[aria-label="Статус публикации"]'), { target: { value: 'published' } }));
+  eventsApi.changePublication.mockClear();
+  eventsApi.verify.mockClear();
+  eventsApi.update.mockRejectedValue(validationError);
   change(form.querySelector('input[type="datetime-local"]'), '2026-11-24T18:00');
   await act(async () => Simulate.submit(form));
   expect(eventsApi.update).toHaveBeenCalledWith(1, { datetime: '2026-11-24T11:00:00Z' });
   expect(container.querySelector('form')).not.toBeNull();
   expect(container.querySelector('[role="alert"]').textContent).toContain('Не выполнены требования публикации');
   expect(eventsApi.verify).not.toHaveBeenCalled();
-  expect(eventsApi.changePublication).toHaveBeenCalledTimes(1);
+  expect(eventsApi.changePublication).not.toHaveBeenCalled();
 });
 
 test('publication readiness distinguishes draft fields from publication requirements', async () => {

@@ -959,3 +959,7 @@ Frontend передаёт `source_urls` в `/admin/import/simple/fetch`, backend
 ## 2026-12-16 — некритичные поля опубликованного события
 
 Убраны из `_CRITICAL_FIELDS` описательные поля события (audience, benefit, participants_expected, participants_qualifier, experts, price_terms, venue_name) — их изменение у опубликованного мероприятия больше не требует черновика. Полный backend pytest: 819 passed, 172 skipped. Изменён только `backend/app/services/event_service.py`; deploy/иные ветки не затрагивались. Проверить в браузере редактирование «Для кого» у опубликованного события после деплоя.
+
+## 2026-12-16 — прямые правки опубликованных событий
+
+Опубликованное событие можно редактировать напрямую (включая title/datetime/location/organizer/event_url/source/category и смену event_status): backend проверяет обязательные поля на итоговом состоянии, при критичной правке обновляет `verified_at`, непвалидная правка атомарно отклоняется 422. Черновики работают как раньше (правка критичного поля сбрасывает проверку). Backend 820 passed/172 skipped; frontend 126 passed; CRA build успешен. Проверить в браузере после деплоя; документация и тесты обновлены.

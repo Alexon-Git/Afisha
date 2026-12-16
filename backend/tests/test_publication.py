@@ -171,9 +171,9 @@ def test_verify_is_explicit_server_utc_and_repeatable_then_publish(editorial):
     assert client.get("/events/1").status_code == 404
 
 
-@pytest.mark.parametrize("field,value", [("title", ""), ("location", " "), ("datetime", "2026-12-01T12:00:00+07:00"),
-                                       ("organizer_id", None), ("event_url", None), ("source", None)])
-def test_published_critical_updates_are_atomic_and_require_draft(editorial, field, value):
+@pytest.mark.parametrize("field,value", [("title", ""), ("location", " "),
+                                       ("event_url", None), ("source", None)])
+def test_published_invalid_updates_are_atomic(editorial, field, value):
     client, headers, _ = editorial
     before = admin_get(editorial, 2)
     response = client.put("/events/2", headers=headers, json={"description": "must not change", field: value})
@@ -181,15 +181,20 @@ def test_published_critical_updates_are_atomic_and_require_draft(editorial, fiel
     assert admin_get(editorial, 2) == before
 
 
-def test_critical_edit_invalidates_check_and_requires_reverification(editorial):
-    client, headers, _ = editorial
-    assert client.patch("/admin/events/2/publication", headers=headers, json={"publication_status": "draft"}).status_code == 200
-    edited = client.put("/events/2", headers=headers, json={"location": "New place"})
-    assert edited.status_code == 200 and edited.json()["verified_at"] is None
-    assert client.patch("/admin/events/2/publication", headers=headers, json={"publication_status": "published"}).status_code == 422
-    assert client.post("/admin/events/2/verify", headers=headers).status_code == 200
-    assert client.patch("/admin/events/2/publication", headers=headers, json={"publication_status": "published"}).status_code == 200
-    assert client.get("/events/2").json()["location"] == "New place"
+@pytest.mark.parametrize("field,value", [
+    ("title", "New title"), ("location", "New place"), ("datetime", "2026-12-01T12:00:00+07:00"),
+    ("organizer_id", None),
+])
+def test_published_critical_updates_apply_directly(editorial, field, value):
+    client, headers, clock = editorial
+    clock[0] += timedelta(minutes=5)
+    response = client.put("/events/2", headers=headers, json={field: value})
+    assert response.status_code == 200
+    edited = response.json()
+    assert edited["publication_status"] == "published"
+    assert edited["verified_at"] == "2026-11-15T10:05:00Z"
+    assert client.get("/events/2").status_code == 200
+
 
 
 def test_noncritical_edit_preserves_check_but_revalidates_result(editorial, event_sessions):
@@ -205,16 +210,17 @@ def test_noncritical_edit_preserves_check_but_revalidates_result(editorial, even
 
 
 @pytest.mark.parametrize("status", ["cancelled", "postponed"])
-def test_event_status_has_protected_draft_verify_publish_workflow(editorial, status):
-    client, headers, _ = editorial
-    before = admin_get(editorial, 2)
-    assert client.patch("/admin/events/2/status", headers=headers, json={"event_status": status}).status_code == 422
-    assert admin_get(editorial, 2) == before
-    assert client.patch("/admin/events/2/publication", headers=headers, json={"publication_status": "draft"}).status_code == 200
-    assert client.patch("/admin/events/2/status", headers=headers, json={"event_status": status}).json()["verified_at"] is None
-    assert client.post("/admin/events/2/verify", headers=headers).status_code == 200
-    assert client.patch("/admin/events/2/publication", headers=headers, json={"publication_status": "published"}).status_code == 200
+def test_published_event_status_change_applies_directly(editorial, status):
+    client, headers, clock = editorial
+    clock[0] += timedelta(minutes=5)
+    response = client.patch("/admin/events/2/status", headers=headers, json={"event_status": status})
+    assert response.status_code == 200
+    assert response.json()["event_status"] == status and response.json()["publication_status"] == "published"
+    assert response.json()["verified_at"] == "2026-11-15T10:05:00Z"
     assert client.get("/events/2").json()["event_status"] == status
+    # Draft events keep the draft -> edit -> verify workflow.
+    assert client.patch("/admin/events/1/status", headers=headers, json={"event_status": status}).status_code == 200
+    assert admin_get(editorial, 1)["verified_at"] is None
 
 
 @pytest.mark.parametrize("field,value", [("publication_status", "published"), ("event_status", "cancelled"), ("verified_at", None)])

@@ -37,8 +37,8 @@ const russianPublicationReason = (reason: string) => ({
   'An existing organizer with name and designated public contact is required': 'Выберите организатора с названием и публичным контактом.',
   'Explicit editorial verification is required': 'Подтвердите редакторскую проверку.',
   'End must be strictly after the start': 'Дата окончания должна быть позже начала.',
-  'Move to draft, edit, verify and republish': 'Верните событие в черновик, измените, проверьте и опубликуйте снова.',
-  'Move to draft, change status, verify and republish': 'Верните событие в черновик, измените статус, проверьте и опубликуйте снова.',
+  'Move to draft, edit, verify and republish': 'Исправьте обязательные поля и сохраните снова.',
+  'Move to draft, change status, verify and republish': 'Исправьте статус события и сохраните снова.',
 }[reason] || reason);
 
 const publicationStatusLabels: Record<PublicationStatus, string> = { draft: 'Черновик', published: 'Опубликовано', archived: 'Архив' };
@@ -1183,7 +1183,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
                   {publicationErrors.event_status && <p role="alert" data-publication-error="event_status" className="text-sm text-red-600">{publicationErrors.event_status}</p>}
                   <p>Публикация: <strong>{publicationStatusLabels[editingEvent.publication_status]}</strong> · Событие: <strong>{eventStatusLabels[editingEvent.event_status]}</strong></p>
                   <p>Проверено: <strong>{editingEvent.verified_at || 'Нет'}</strong></p>
-                  <p className="text-sm text-gray-600">Сначала сохраните изменения. Затем подтвердите проверку и выберите «Опубликовано». Для критичных правок опубликованного события: в черновик → правки → проверка → публикация.</p>
+                  <p className="text-sm text-gray-600">Сначала сохраните изменения. Затем подтвердите проверку и выберите «Опубликовано». Правки опубликованного события сохраняются напрямую с повторной проверкой обязательных полей.</p>
                   <button type="button" className="btn-secondary" onClick={() => handleEditorial(() => eventsApi.verify(editingEvent.id))}>Подтвердить проверку</button>
                   <label className="block">Статус публикации
                     <select className="input-field mt-1" aria-label="Статус публикации" value={editingEvent.publication_status}

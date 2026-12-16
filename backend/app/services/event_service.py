@@ -239,11 +239,13 @@ class EventService:
         if ids is not None and set(ids) != {item.id for item in db_event.categories}:
             critical_changes.append("category_ids")
         if db_event.publication_status == PublicationStatus.PUBLISHED:
-            if critical_changes:
-                raise PublicationValidationError({field: "Move to draft, edit, verify and republish" for field in critical_changes})
+            # Published events are editable directly: the resulting state must
+            # still satisfy publication requirements, otherwise nothing is saved.
             self._validate_publication(db_event, update_data)
         if critical_changes:
-            update_data["verified_at"] = None
+            update_data["verified_at"] = (
+                self._utc_now() if db_event.publication_status == PublicationStatus.PUBLISHED else None
+            )
         old_image_url = db_event.image_url
         new_image_url = update_data.get("image_url", old_image_url)
         with self._image_reference(new_image_url if new_image_url != old_image_url else None):
@@ -379,9 +381,11 @@ class EventService:
         item = self._locked_event(event_id)
         if item.event_status != status:
             if item.publication_status == PublicationStatus.PUBLISHED:
-                raise PublicationValidationError({"event_status": "Move to draft, change status, verify and republish"})
+                self._validate_publication(item)
+                item.verified_at = self._utc_now()
+            else:
+                item.verified_at = None
             item.event_status = status
-            item.verified_at = None
         elif item.publication_status == PublicationStatus.PUBLISHED:
             self._validate_publication(item)
         self._session.commit()
