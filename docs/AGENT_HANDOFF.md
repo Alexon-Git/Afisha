@@ -955,3 +955,7 @@ Frontend передаёт `source_urls` в `/admin/import/simple/fetch`, backend
 ## 2026-12-13 — feature/homepage-filter-design
 
 Фильтры главной (`public/src/components/HomeDiscovery.tsx`, `page.tsx`, `globals.css`): убраны блок «Календарь мероприятий» с лентой дат и отдельный фильтр стоимости; добавлены «Когда» (Все месяцы + 7 месяцев, множественный выбор) и «Формат мероприятия» (Все события, активные категории из API, «Бесплатные» как cost=free). Переход в каталог через существующий catalogLink. Backend, API, SEO, `/events` и DateScroller не менялись. Локально: typecheck, 87 тестов, build успешны; страница на :3011 проверена по HTML. Не проверено: браузерная вёрстка и мобильный вид. Push/merge/deploy не выполнялись.
+
+## 2026-12-16 — некритичные поля опубликованного события
+
+Убраны из `_CRITICAL_FIELDS` описательные поля события (audience, benefit, participants_expected, participants_qualifier, experts, price_terms, venue_name) — их изменение у опубликованного мероприятия больше не требует черновика. Полный backend pytest: 819 passed, 172 skipped. Изменён только `backend/app/services/event_service.py`; deploy/иные ветки не затрагивались. Проверить в браузере редактирование «Для кого» у опубликованного события после деплоя.
