@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { LogOut, Calendar, Menu, X, Tag, Users } from 'lucide-react';
+import { PLACEMENT_REQUESTS_UPDATED_EVENT, placementRequestsApi } from '../services/api';
 
 interface AdminLayoutProps {
   children: React.ReactNode;
@@ -27,6 +28,25 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children, title }) => 
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [newRequests, setNewRequests] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    const load = () => {
+      if (!placementRequestsApi) return;
+      placementRequestsApi.list()
+        .then(({ data }) => { if (active) setNewRequests(Number(data?.new_count) || 0); })
+        .catch(() => {});
+    };
+    load();
+    window.addEventListener(PLACEMENT_REQUESTS_UPDATED_EVENT, load);
+    const timer = window.setInterval(load, 30000);
+    return () => {
+      active = false;
+      window.removeEventListener(PLACEMENT_REQUESTS_UPDATED_EVENT, load);
+      window.clearInterval(timer);
+    };
+  }, [location.pathname]);
 
   const handleLogout = () => {
     localStorage.removeItem('access_token');
@@ -100,6 +120,15 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({ children, title }) => 
               >
                 {item.icon}
                 <span>{item.label}</span>
+                {item.path === '/placement-requests' && newRequests > 0 && (
+                  <span
+                    data-testid="placement-requests-badge"
+                    aria-label={`Новых заявок: ${newRequests}`}
+                    className="ml-auto inline-flex h-5 min-w-[20px] items-center justify-center rounded-full bg-red-600 px-1.5 text-xs font-semibold text-white"
+                  >
+                    {newRequests > 99 ? '99+' : newRequests}
+                  </span>
+                )}
               </button>
             ))}
           </nav>

@@ -17,7 +17,7 @@ class PlacementRequestCreate(BaseModel):
     contact_name: str = Field(min_length=2, max_length=120)
     contact_email: str = Field(min_length=6, max_length=254)
     organization: str | None = Field(default=None, max_length=160)
-    message: str = Field(min_length=20, max_length=2000)
+    message: str = Field(min_length=1, max_length=2000)
     consent: Literal[True]
     website: str = Field(default="", max_length=0)  # honeypot
 
@@ -61,6 +61,13 @@ class PlacementRequestAdmin(PlacementRequestPublic):
     message: str
 
 
+class PlacementRequestStatusUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: RequestStatus
+
+
 class PlacementRequestList(BaseModel):
     items: list[PlacementRequestAdmin]
     total_items: int
+    new_count: int

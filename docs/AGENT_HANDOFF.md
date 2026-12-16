@@ -967,3 +967,9 @@ Frontend передаёт `source_urls` в `/admin/import/simple/fetch`, backend
 ### 2026-12-16 — Выпадающий список организатора в админке
 - Исправлено: после выбора организатора из поискового списка в форме мероприятия список теперь закрывается (`organizerOpen` в `AdminDashboard.tsx`).
 - Тест `choosing an organizer from the list closes the dropdown` добавлен и проходит; 71/71 в `AdminDashboard.test.js`.
+
+### 2026-12-16 — Счётчик новых заявок и исправления формы /advertising
+- Backend: `new_count` в списке заявок; `PATCH /admin/placement-requests/{id}` для смены статуса; минимум сообщения снижен до 1 символа.
+- Админка: красный бейдж новых заявок у вкладки «Заявки» в `AdminLayout.tsx`; новые заявки подсвечиваются при открытии и через 2 с переводятся в `reviewed` (`PlacementRequestsAdmin.tsx`).
+- Public: исправлен `reset()` после асинхронного ответа в `PlacementForm.tsx`, добавлен попап успеха, убран `minLength={20}`, чекбокс ведёт на `/privacy`; страница `/privacy` — пустая заглушка.
+- Тесты: `test_placement_requests.py` дополнен, `App.test.js` +2 теста, `standalone-smoke.mjs` проверяет `/advertising` и `/privacy`. Прогон: backend 822 passed, frontend 129 passed, public unit 87 passed, smoke и сборки пройдены.

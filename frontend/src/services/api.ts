@@ -357,8 +357,20 @@ export interface PlacementRequest {
   created_at: string;
 }
 
+export type PlacementRequestStatus = PlacementRequest['status'];
+
+export const PLACEMENT_REQUESTS_UPDATED_EVENT = 'afisha:placement-requests-updated';
+
+export interface PlacementRequestList {
+  items: PlacementRequest[];
+  total_items: number;
+  new_count: number;
+}
+
 export const placementRequestsApi = {
-  list: () => api.get<{items: PlacementRequest[]; total_items: number}>('/admin/placement-requests/'),
+  list: () => api.get<PlacementRequestList>('/admin/placement-requests/'),
+  updateStatus: (id: number, status: PlacementRequestStatus) =>
+    api.patch<PlacementRequest>(`/admin/placement-requests/${id}`, { status }),
 };
 
 /** Readable text of a FastAPI error: field messages from 422, plain detail otherwise. */

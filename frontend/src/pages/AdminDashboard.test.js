@@ -10,6 +10,8 @@ jest.mock('../services/api', () => ({
   categoriesApi: { getAll: jest.fn() },
   organizersApi: { getAll: jest.fn(), create: jest.fn(), update: jest.fn() },
   eventsApi: { getAll: jest.fn(), getAdminAll: jest.fn(), bulk: jest.fn(), delete: jest.fn(), create: jest.fn(), update: jest.fn(), uploadImage: jest.fn(), verify: jest.fn(), changePublication: jest.fn(), changeStatus: jest.fn() },
+  placementRequestsApi: { list: jest.fn().mockResolvedValue({ data: { items: [], total_items: 0, new_count: 0 } }), updateStatus: jest.fn() },
+  PLACEMENT_REQUESTS_UPDATED_EVENT: 'afisha:placement-requests-updated',
 }));
 jest.mock('react-hot-toast', () => ({
   __esModule: true, default: { error: jest.fn(), success: jest.fn() },

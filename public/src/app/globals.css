@@ -378,3 +378,10 @@ dd { margin: var(--space-1) 0 0; font-size: 18px; overflow-wrap: anywhere; }
 @media (max-width: 679px) { .home-v2 { padding-top: 18px; } .home-carousel { min-height: 430px; } .home-carousel-shade { background: linear-gradient(0deg, rgba(20,15,58,.92), rgba(20,15,58,.38)); } .home-carousel-content { width: 100%; padding: 24px 22px 82px; } .home-carousel h2 { font-size: 31px; } .home-carousel-controls { right: 16px; bottom: 17px; } .home-carousel-dots { left: 18px; bottom: 27px; } }
 .home-results { transition: opacity .15s; }
 .home-results.is-loading { opacity: .55; }
+
+/* Placement form: success popup */
+.placement-popup-backdrop { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; padding: var(--space-5); background: rgba(29, 27, 42, .55); }
+.placement-popup { width: min(420px, 100%); padding: clamp(24px, 4vw, 36px); border-radius: var(--radius-card); background: var(--color-surface); box-shadow: var(--shadow-card-hover); text-align: center; }
+.placement-popup h2 { margin: 0 0 var(--space-2); font-size: 28px; }
+.placement-popup p { margin: 0 0 var(--space-6); color: var(--color-text-muted); font-size: 18px; }
+.lead-form .consent a { color: var(--color-primary); }

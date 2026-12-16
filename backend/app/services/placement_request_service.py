@@ -14,6 +14,10 @@ class PlacementRateLimited(Exception):
     pass
 
 
+class PlacementRequestNotFound(Exception):
+    pass
+
+
 class PlacementRequestService:
     WINDOW = timedelta(hours=1)
     LIMIT = 5
@@ -50,4 +54,15 @@ class PlacementRequestService:
         items = list(self.session.scalars(select(PlacementRequest).order_by(
             PlacementRequest.created_at.desc(), PlacementRequest.id.desc()).limit(limit)))
         total = self.session.scalar(select(func.count()).select_from(PlacementRequest)) or 0
-        return {"items": items, "total_items": total}
+        new_count = self.session.scalar(select(func.count()).select_from(PlacementRequest).where(
+            PlacementRequest.status == "new")) or 0
+        return {"items": items, "total_items": total, "new_count": new_count}
+
+    def update_status(self, request_id: int, status: str) -> PlacementRequest:
+        item = self.session.get(PlacementRequest, request_id)
+        if item is None:
+            raise PlacementRequestNotFound()
+        item.status = status
+        self.session.commit()
+        self.session.refresh(item)
+        return item

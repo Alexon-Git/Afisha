@@ -206,6 +206,12 @@ try {
   assert.doesNotMatch(detail, /href="https:\/\/payments.example.test/);
   assert.doesNotMatch(detail, /type="application\/ld\+json"/);
   assert.match(detail, new RegExp(`rel="canonical" href="${base}/events/1"`));
+  // Advertising form: privacy policy link and no 20-character message minimum; privacy page placeholder.
+  const advertising = await html(base, '/advertising');
+  assert.match(advertising, /href="\/privacy"/);
+  assert.match(advertising, /политикой конфиденциальности/);
+  assert.doesNotMatch(advertising, /minlength="20"/i);
+  assert.match(await html(base, '/privacy'), /Политика конфиденциальности/);
   // Real SSR output, no database: the same fixture must agree across all public views.
   const originalEvents = events;
   for (const [price, label] of [[0, 'Бесплатно'], [1500, '1\u00a0500 ₽'], [null, 'Стоимость уточняется']]) {
