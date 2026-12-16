@@ -63,6 +63,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
   const [organizers, setOrganizers] = useState<Organizer[]>([]);
   const [organizersError, setOrganizersError] = useState(false);
   const [organizerQuery, setOrganizerQuery] = useState('');
+  const [organizerOpen, setOrganizerOpen] = useState(false);
   const [showOrganizerCreate, setShowOrganizerCreate] = useState(false);
   const [organizerDraft, setOrganizerDraft] = useState({ name: '', public_contact: '' });
   const [organizerSaving, setOrganizerSaving] = useState(false);
@@ -378,6 +379,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
         .sort((a, b) => a.name.localeCompare(b.name, 'ru')));
       setFormData(current => ({ ...current, organizer_id: data.id }));
       setOrganizerQuery(data.name);
+      setOrganizerOpen(false);
       setShowOrganizerCreate(false);
       setOrganizerDraft({ name: '', public_contact: '' });
       clearPublicationError('organizer_id');
@@ -988,17 +990,22 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
                   <label htmlFor="event-organizer" className="block text-sm font-medium text-gray-700 mb-2">Организатор <span className="text-red-600">*</span></label>
                   <input id="event-organizer" className={`input-field ${publicationErrors.organizer_id ? 'border-red-500 ring-1 ring-red-500' : ''}`}
                     placeholder="Найти по названию" value={organizerQuery}
+                    onFocus={() => setOrganizerOpen(true)}
+                    onBlur={() => setOrganizerOpen(false)}
+                    onKeyDown={e => { if (e.key === 'Escape') setOrganizerOpen(false); }}
                     onChange={e => {
                       const value = e.target.value;
                       const numericMatch = organizers.find(item => String(item.id) === value);
                       setOrganizerQuery(numericMatch?.name || value);
+                      setOrganizerOpen(true);
                       setFormData(prev => ({ ...prev, organizer_id: numericMatch?.id ?? null }));
                       if (numericMatch) clearPublicationError('organizer_id');
                     }} />
-                  {organizerQuery && <div role="listbox" className="mt-1 rounded border bg-white">
+                  {organizerOpen && organizerQuery && <div role="listbox" className="mt-1 rounded border bg-white">
                     {organizers.filter(item => item.name.toLocaleLowerCase('ru').includes(organizerQuery.toLocaleLowerCase('ru'))).map(item =>
                       <button key={item.id} type="button" role="option" aria-selected={formData.organizer_id === item.id} className="block w-full px-3 py-2 text-left hover:bg-gray-50"
-                        onClick={() => { setFormData(prev => ({ ...prev, organizer_id: item.id })); setOrganizerQuery(item.name); clearPublicationError('organizer_id'); }}>{item.name}</button>)}
+                        onMouseDown={e => e.preventDefault()}
+                        onClick={() => { setFormData(prev => ({ ...prev, organizer_id: item.id })); setOrganizerQuery(item.name); setOrganizerOpen(false); clearPublicationError('organizer_id'); }}>{item.name}</button>)}
                   </div>}
                   {organizerQuery.trim() && !organizers.some(item => item.name.toLocaleLowerCase('ru') === organizerQuery.trim().toLocaleLowerCase('ru')) &&
                     <button type="button" className="btn-secondary mt-2" onClick={() => { setOrganizerDraft(current => ({ ...current, name: organizerQuery.trim() })); setShowOrganizerCreate(true); }}>Создать организатора</button>}

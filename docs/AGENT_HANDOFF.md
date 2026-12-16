@@ -963,3 +963,7 @@ Frontend передаёт `source_urls` в `/admin/import/simple/fetch`, backend
 ## 2026-12-16 — прямые правки опубликованных событий
 
 Опубликованное событие можно редактировать напрямую (включая title/datetime/location/organizer/event_url/source/category и смену event_status): backend проверяет обязательные поля на итоговом состоянии, при критичной правке обновляет `verified_at`, непвалидная правка атомарно отклоняется 422. Черновики работают как раньше (правка критичного поля сбрасывает проверку). Backend 820 passed/172 skipped; frontend 126 passed; CRA build успешен. Проверить в браузере после деплоя; документация и тесты обновлены.
+
+### 2026-12-16 — Выпадающий список организатора в админке
+- Исправлено: после выбора организатора из поискового списка в форме мероприятия список теперь закрывается (`organizerOpen` в `AdminDashboard.tsx`).
+- Тест `choosing an organizer from the list closes the dropdown` добавлен и проходит; 71/71 в `AdminDashboard.test.js`.

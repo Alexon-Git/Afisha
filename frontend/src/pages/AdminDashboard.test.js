@@ -440,6 +440,18 @@ test('creates and selects an organizer without losing event form data', async ()
   expect(eventsApi.update).toHaveBeenCalledWith(1, expect.objectContaining({ organizer_id: 9, description: 'Kept data' }));
 });
 
+test('choosing an organizer from the list closes the dropdown', async () => {
+  const form = await openEditor({ organizer_id: null, organizer: null });
+  const input = form.querySelector('#event-organizer');
+  change(input, 'Cl');
+  expect(form.querySelector('[role="listbox"]')).not.toBeNull();
+  const option = form.querySelector('[role="option"]');
+  await act(async () => { Simulate.mouseDown(option); });
+  await click(option);
+  expect(form.querySelector('[role="listbox"]')).toBeNull();
+  expect(input.value).toBe('Club');
+});
+
 test('publication field error is removed when the field is corrected', async () => {
   const form = await openEditor({ event_url: null });
   await click(button('Подтвердить проверку'));
