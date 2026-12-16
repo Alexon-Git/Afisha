@@ -1232,3 +1232,9 @@ API: `POST /admin/import/simple/create` (`publish` + `confirm_publish`, резу
 - Админка: `AdminLayout` показывает красный круглый бейдж с `new_count` у вкладки «Заявки» и обновляет его по событию `afisha:placement-requests-updated` и таймеру 30 с. `PlacementRequestsAdmin` при открытии подсвечивает новые заявки (`bg-red-50` + метка «Новая»), через 2 с переводит их в `reviewed` и сбрасывает бейдж.
 - Публичный сайт: форма `/advertising` (`PlacementForm.tsx`) больше не вызывает `event.currentTarget.reset()` после асинхронного ответа (ошибка `Cannot read properties of null (reading 'reset')`); после успешной отправки форма заменяется попапом «Спасибо! Скоро с вами свяжется наш менеджер.». У поля «Сообщение» убран `minLength={20}`. Чекбокс заменён на согласие с политикой конфиденциальности со ссылкой на новую страницу `/privacy` (пустая заглушка).
 - Проверки: backend 822 passed/172 skipped; frontend 129 passed; public unit 87 passed; `npm run typecheck`, `npm run build` (public), `PUBLIC_URL=/admin npm run build` (admin), `npm run smoke` (public standalone) — успешно.
+
+## 2026-12-16 — Телефон/Telegram/MAX в заявке и очистка демо-текстов
+- Backend: в `PlacementRequestCreate`/`PlacementRequestAdmin`/модель добавлено необязательное `contact_phone` (до 120 символов, strip → пустое = null). Миграция `0016_placement_request_contact_phone`.
+- Публичная форма `/advertising`: поле «Телефон, Telegram или MAX» (`name="contact_phone"`), опциональное. Админка показывает его в списке заявок.
+- Убраны упоминания демонстрационного/тестового контура: `public/src/app/page.tsx` (partner-panel), `public/src/app/advertising/page.tsx` (meta, eyebrow, intro), `frontend/src/pages/PlacementRequestsAdmin.tsx` (подзаголовок).
+- Тесты: backend 823 passed / 172 skipped; frontend 130 passed; public 87 passed, typecheck, build, smoke — PASS.

@@ -48,6 +48,7 @@ export function PlacementForm() {
       <label>Имя<input name="contact_name" minLength={2} maxLength={120} required /></label>
       <label>Email<input name="contact_email" type="email" maxLength={254} required /></label>
       <label>Организация<input name="organization" maxLength={160} /></label>
+      <label>Телефон, Telegram или MAX<input name="contact_phone" maxLength={120} /></label>
       <label>Сообщение<textarea name="message" maxLength={2000} rows={6} required /></label>
       <label className="honeypot" aria-hidden="true">Сайт<input name="website" tabIndex={-1} autoComplete="off" /></label>
       <label className="consent"><input name="consent_checkbox" type="checkbox" checked={agreed} onChange={event => setAgreed(event.target.checked)} /> <span>Я согласен с <a href="/privacy" target="_blank" rel="noopener noreferrer">политикой конфиденциальности</a></span></label>

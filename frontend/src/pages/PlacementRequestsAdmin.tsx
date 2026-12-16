@@ -41,7 +41,7 @@ export default function PlacementRequestsAdmin() {
   return <main className="max-w-7xl mx-auto p-6 space-y-4">
     <a href="/admin/">К мероприятиям</a>
     <h1 className="text-2xl font-bold">Заявки на размещение</h1>
-    <p className="text-sm text-gray-600">Демонстрационный список. Контакты доступны только администратору.</p>
+    <p className="text-sm text-gray-600">Контакты доступны только администратору.</p>
     {error && <p role="alert" className="text-red-700">Не удалось загрузить заявки</p>}
     <ul className="divide-y bg-white rounded shadow">
       {!error && items.length === 0 && <li className="p-4">Заявок пока нет</li>}
@@ -49,7 +49,7 @@ export default function PlacementRequestsAdmin() {
         data-status={item.status}
         className={`p-4 space-y-1 transition-colors ${item.status === 'new' ? 'bg-red-50 border-l-4 border-red-500' : ''}`}>
         {item.status === 'new' && <span className="inline-block rounded-full bg-red-600 px-2 py-0.5 text-xs font-semibold text-white">Новая</span>}
-        <div><strong>{types[item.request_type]}</strong> · {item.contact_name} · {item.contact_email}</div>
+        <div><strong>{types[item.request_type]}</strong> · {item.contact_name} · {item.contact_email}{item.contact_phone ? ` · ${item.contact_phone}` : ''}</div>
         {item.organization && <div>{item.organization}</div>}
         <p className="whitespace-pre-wrap">{item.message}</p>
         <small>{new Date(item.created_at).toLocaleString('ru-RU')} · {item.status}</small>

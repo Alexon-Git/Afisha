@@ -62,7 +62,7 @@ def import_database(request, tmp_path_factory):
         upgrade(url, 'head')
         with engine.connect() as c:
             assert set(inspect(c).get_table_names()) == tables | NEW | {'alembic_version'}
-            assert c.execute(text('SELECT version_num FROM alembic_version')).scalar() == '0015_event_registration'
+            assert c.execute(text('SELECT version_num FROM alembic_version')).scalar() == '0016_placement_request_contact_phone'
             for t in tables:
                 rows = c.execute(text(f'SELECT * FROM {t}')).mappings().all()
                 if t == 'events':

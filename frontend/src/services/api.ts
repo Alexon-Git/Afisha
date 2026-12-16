@@ -352,6 +352,7 @@ export interface PlacementRequest {
   contact_name: string;
   contact_email: string;
   organization: string | null;
+  contact_phone: string | null;
   message: string;
   status: 'new' | 'reviewed' | 'rejected';
   created_at: string;

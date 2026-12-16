@@ -19,6 +19,7 @@ class PlacementRequest(Base):
     contact_name = Column(String(120), nullable=False)
     contact_email = Column(String(254), nullable=False)
     organization = Column(String(160), nullable=True)
+    contact_phone = Column(String(120), nullable=True)
     message = Column(Text, nullable=False)
     consent = Column(Boolean, nullable=False)
     status = Column(String(20), nullable=False, default="new", server_default="new")

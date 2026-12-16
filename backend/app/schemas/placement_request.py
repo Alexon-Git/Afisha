@@ -17,6 +17,7 @@ class PlacementRequestCreate(BaseModel):
     contact_name: str = Field(min_length=2, max_length=120)
     contact_email: str = Field(min_length=6, max_length=254)
     organization: str | None = Field(default=None, max_length=160)
+    contact_phone: str | None = Field(default=None, max_length=120)
     message: str = Field(min_length=1, max_length=2000)
     consent: Literal[True]
     website: str = Field(default="", max_length=0)  # honeypot
@@ -29,7 +30,7 @@ class PlacementRequestCreate(BaseModel):
             raise ValueError("Поле не может быть пустым")
         return value
 
-    @field_validator("organization")
+    @field_validator("organization", "contact_phone")
     @classmethod
     def strip_optional_text(cls, value: str | None) -> str | None:
         if value is None:
@@ -58,6 +59,7 @@ class PlacementRequestAdmin(PlacementRequestPublic):
     contact_name: str
     contact_email: str
     organization: str | None
+    contact_phone: str | None
     message: str
 
 

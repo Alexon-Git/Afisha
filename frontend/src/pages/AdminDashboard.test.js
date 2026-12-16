@@ -4,7 +4,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { Simulate } from 'react-dom/test-utils';
 import AdminDashboard from './AdminDashboard';
 import { AdminLayout } from '../components/AdminLayout';
-import { categoriesApi, eventsApi, organizersApi } from '../services/api';
+import { categoriesApi, eventsApi, organizersApi, placementRequestsApi } from '../services/api';
 
 jest.mock('../services/api', () => ({
   categoriesApi: { getAll: jest.fn() },
@@ -36,6 +36,7 @@ beforeEach(() => {
   root = createRoot(container);
   rows = Array.from({ length: 51 }, (_, i) => item(i + 1));
   categoriesApi.getAll.mockResolvedValue({ data: [] });
+  placementRequestsApi.list.mockResolvedValue({ data: { items: [], total_items: 0, new_count: 0 } });
   organizersApi.getAll.mockResolvedValue({ data: [{ id: 7, name: 'Club' }] });
   eventsApi.getAdminAll.mockImplementation((page, limit) => Promise.resolve(response(
     rows.slice((page - 1) * limit, page * limit), rows.length, page,

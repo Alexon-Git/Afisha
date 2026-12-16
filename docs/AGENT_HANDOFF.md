@@ -973,3 +973,9 @@ Frontend передаёт `source_urls` в `/admin/import/simple/fetch`, backend
 - Админка: красный бейдж новых заявок у вкладки «Заявки» в `AdminLayout.tsx`; новые заявки подсвечиваются при открытии и через 2 с переводятся в `reviewed` (`PlacementRequestsAdmin.tsx`).
 - Public: исправлен `reset()` после асинхронного ответа в `PlacementForm.tsx`, добавлен попап успеха, убран `minLength={20}`, чекбокс ведёт на `/privacy`; страница `/privacy` — пустая заглушка.
 - Тесты: `test_placement_requests.py` дополнен, `App.test.js` +2 теста, `standalone-smoke.mjs` проверяет `/advertising` и `/privacy`. Прогон: backend 822 passed, frontend 129 passed, public unit 87 passed, smoke и сборки пройдены.
+
+### 2026-12-16 — contact_phone и удаление демо-текстов
+- `placement_requests.contact_phone` (nullable, String(120)), миграция `0016_placement_request_contact_phone` (head).
+- Поле формы «Телефон, Telegram или MAX» (`contact_phone»), опциональное; отображается в админке.
+- Демо/тестовые формулировки убраны с главной, `/advertising` и из админского списка заявок.
+- Проверки: pytest 823 passed/172 skipped; jest 130 passed; public 87 passed, typecheck, build, standalone-smoke PASS.

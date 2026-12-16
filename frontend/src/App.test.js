@@ -68,6 +68,7 @@ test('authenticated admin can open the test placement-request inbox', async () =
   placementRequestsApi.list.mockResolvedValue({ data: { items: [{
     id: 1, request_type: 'event', contact_name: 'Тестовый пользователь',
     contact_email: 'demo@example.com', organization: null,
+    contact_phone: '+7 999 000-00-00',
     message: 'Тестовая заявка на размещение мероприятия.', status: 'new',
     created_at: '2026-11-30T10:00:00Z',
   }], total_items: 1 } });

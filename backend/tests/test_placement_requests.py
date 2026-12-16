@@ -8,6 +8,7 @@ VALID = {
     "contact_name": "Тестовый пользователь",
     "contact_email": "DEMO@example.com",
     "organization": "Тестовая компания",
+    "contact_phone": "+7 999 000-00-00, @demo_tg",
     "message": "Это вымышленная заявка для проверки демонстрационного процесса.",
     "consent": True,
     "website": "",
@@ -21,6 +22,7 @@ def test_public_submission_stores_minimum_and_hides_personal_data(event_api, eve
     with event_sessions() as db:
         item = db.get(PlacementRequest, response.json()["id"])
         assert item.contact_email == "demo@example.com"
+        assert item.contact_phone == "+7 999 000-00-00, @demo_tg"
         assert len(item.source_key) == 64 and "testclient" not in item.source_key
 
 
@@ -58,6 +60,16 @@ def test_admin_list_requires_jwt_and_returns_requests(event_api):
     assert response.json()["items"][0]["id"] == created["id"]
     app.dependency_overrides.pop(get_current_admin_user)
     assert event_api.get("/admin/placement-requests/").status_code in (401, 403)
+
+
+def test_contact_phone_is_optional_and_trimmed(event_api, event_sessions):
+    without = {k: v for k, v in VALID.items() if k != "contact_phone"}
+    assert event_api.post("/placement-requests/", json=without).status_code == 201
+    blank = event_api.post("/placement-requests/", json={**VALID, "contact_phone": "   "})
+    assert blank.status_code == 201
+    with event_sessions() as db:
+        assert db.get(PlacementRequest, blank.json()["id"]).contact_phone is None
+    assert event_api.post("/placement-requests/", json={**VALID, "contact_phone": "x" * 121}).status_code == 422
 
 
 def test_admin_marks_request_reviewed_and_new_count_updates(event_api):

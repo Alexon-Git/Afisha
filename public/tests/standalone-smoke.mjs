@@ -210,6 +210,8 @@ try {
   const advertising = await html(base, '/advertising');
   assert.match(advertising, /href="\/privacy"/);
   assert.match(advertising, /политикой конфиденциальности/);
+  assert.match(advertising, /name="contact_phone"/);
+  assert.doesNotMatch(advertising, /Демонстрационный контур|вымышленных тестовых данных/i);
   assert.doesNotMatch(advertising, /minlength="20"/i);
   assert.match(await html(base, '/privacy'), /Политика конфиденциальности/);
   // Real SSR output, no database: the same fixture must agree across all public views.
