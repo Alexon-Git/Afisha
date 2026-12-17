@@ -90,11 +90,25 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           printf '%s\n' "$VPS_KNOWN_HOSTS" > ~/.ssh/known_hosts
 
-      - name: Pull and restart backend on VPS
+      - name: Pull new backend image on VPS
         run: |
           ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes \
             "$VPS_USER@$VPS_HOST" \
-            'cd /opt/afisha && docker compose pull backend && docker compose up -d backend && docker image prune -f'
+            'cd /opt/afisha && docker compose pull backend'
+
+      # Миграции идут в отдельном одноразовом контейнере на новом образе.
+      # Если миграция упала, шаг падает, а работающий backend не перезапускается.
+      - name: Run database migrations
+        run: |
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes \
+            "$VPS_USER@$VPS_HOST" \
+            'cd /opt/afisha && docker compose run --rm --no-deps --entrypoint "" backend alembic upgrade head'
+
+      - name: Restart backend on VPS
+        run: |
+          ssh -i ~/.ssh/deploy_key -o StrictHostKeyChecking=yes \
+            "$VPS_USER@$VPS_HOST" \
+            'cd /opt/afisha && docker compose up -d backend && docker image prune -f'
 
       - name: Health check
         run: |
