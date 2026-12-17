@@ -975,7 +975,7 @@ Frontend передаёт `source_urls` в `/admin/import/simple/fetch`, backend
 - Тесты: `test_placement_requests.py` дополнен, `App.test.js` +2 теста, `standalone-smoke.mjs` проверяет `/advertising` и `/privacy`. Прогон: backend 822 passed, frontend 129 passed, public unit 87 passed, smoke и сборки пройдены.
 
 ### 2026-12-16 — contact_phone и удаление демо-текстов
-- `placement_requests.contact_phone` (nullable, String(120)), миграция `0016_placement_request_contact_phone` (head).
+- `placement_requests.contact_phone` (nullable, String(120)), миграция `0016_placement_req_contact` (head).
 - Поле формы «Телефон, Telegram или MAX» (`contact_phone»), опциональное; отображается в админке.
 - Демо/тестовые формулировки убраны с главной, `/advertising` и из админского списка заявок.
 - Проверки: pytest 823 passed/172 skipped; jest 130 passed; public 87 passed, typecheck, build, standalone-smoke PASS.

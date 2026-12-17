@@ -1234,7 +1234,7 @@ API: `POST /admin/import/simple/create` (`publish` + `confirm_publish`, резу
 - Проверки: backend 822 passed/172 skipped; frontend 129 passed; public unit 87 passed; `npm run typecheck`, `npm run build` (public), `PUBLIC_URL=/admin npm run build` (admin), `npm run smoke` (public standalone) — успешно.
 
 ## 2026-12-16 — Телефон/Telegram/MAX в заявке и очистка демо-текстов
-- Backend: в `PlacementRequestCreate`/`PlacementRequestAdmin`/модель добавлено необязательное `contact_phone` (до 120 символов, strip → пустое = null). Миграция `0016_placement_request_contact_phone`.
+- Backend: в `PlacementRequestCreate`/`PlacementRequestAdmin`/модель добавлено необязательное `contact_phone` (до 120 символов, strip → пустое = null). Миграция `0016_placement_req_contact`.
 - Публичная форма `/advertising`: поле «Телефон, Telegram или MAX» (`name="contact_phone"`), опциональное. Админка показывает его в списке заявок.
 - Убраны упоминания демонстрационного/тестового контура: `public/src/app/page.tsx` (partner-panel), `public/src/app/advertising/page.tsx` (meta, eyebrow, intro), `frontend/src/pages/PlacementRequestsAdmin.tsx` (подзаголовок).
 - Тесты: backend 823 passed / 172 skipped; frontend 130 passed; public 87 passed, typecheck, build, smoke — PASS.

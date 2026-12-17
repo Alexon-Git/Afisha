@@ -1,12 +1,12 @@
 """Add an optional phone / Telegram / MAX contact to placement requests.
 
-Revision ID: 0016_placement_request_contact_phone
+Revision ID: 0016_placement_req_contact
 Revises: 0015_event_registration
 """
 from alembic import op
 import sqlalchemy as sa
 
-revision = "0016_placement_request_contact_phone"
+revision = "0016_placement_req_contact"
 down_revision = "0015_event_registration"
 branch_labels = None
 depends_on = None
