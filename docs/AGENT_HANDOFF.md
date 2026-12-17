@@ -979,3 +979,6 @@ Frontend передаёт `source_urls` в `/admin/import/simple/fetch`, backend
 - Поле формы «Телефон, Telegram или MAX» (`contact_phone»), опциональное; отображается в админке.
 - Демо/тестовые формулировки убраны с главной, `/advertising` и из админского списка заявок.
 - Проверки: pytest 823 passed/172 skipped; jest 130 passed; public 87 passed, typecheck, build, standalone-smoke PASS.
+## 2026-12-17 — карточки главной
+
+В `MVP` подготовлены стили карточек событий и статей и выбор «Очно / Онлайн» в форме события. Онлайн-формат записывается как `location = "Онлайн"`; отдельного поля БД нет. Публичная карточка показывает плашку и скрывает адрес. Локальные демо-данные находятся в `/tmp/afisha-design-preview.4PEV8r/preview.sqlite`, демо-обложки в `public/public/static/uploads/` не добавлять в коммит. Проверены public 87 тестов, typecheck, build и frontend build. Следующий шаг: проверить UI после push/deploy и при дальнейшем развитии формата решить, требуется ли отдельное поле модели данных.

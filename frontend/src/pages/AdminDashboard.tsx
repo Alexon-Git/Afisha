@@ -417,7 +417,7 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
           participants_qualifier: data.participants_qualifier?.trim() || null,
           experts: data.experts?.trim() || null,
           price_terms: data.price_terms?.trim() || null,
-          venue_name: data.venue_name?.trim() || null,
+          venue_name: data.location === 'Онлайн' ? null : data.venue_name?.trim() || null,
           ...pricingPayload(data),
           rating:
             normalizedRating !== null
@@ -930,18 +930,24 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
                   </div>
 
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-2">
-                      Место *
-                    </label>
-                    <input
-                      type="text"
-                      required
-                      value={formData.location}
-                      onChange={(e) => { setFormData(prev => ({ ...prev, location: e.target.value })); clearPublicationError('location'); }}
-                      className={`input-field ${publicationErrors.location ? 'border-red-500 ring-1 ring-red-500' : ''}`}
-                      placeholder="Введите место проведения"
-                    />
-                    {publicationErrors.location && <p role="alert" data-publication-error="location" className="text-xs text-red-600 mt-1">{publicationErrors.location}</p>}
+                    <label htmlFor="event-attendance" className="block text-sm font-medium text-gray-700 mb-2">Формат проведения *</label>
+                    <select id="event-attendance" className="input-field"
+                      value={formData.location === 'Онлайн' ? 'online' : 'offline'}
+                      onChange={(e) => {
+                        setFormData(prev => ({ ...prev, location: e.target.value === 'online' ? 'Онлайн' : '', venue_name: e.target.value === 'online' ? null : prev.venue_name }));
+                        clearPublicationError('location');
+                      }}>
+                      <option value="offline">Очно</option>
+                      <option value="online">Онлайн</option>
+                    </select>
+                    {formData.location !== 'Онлайн' && <>
+                      <label htmlFor="event-location" className="block text-sm font-medium text-gray-700 mb-2 mt-3">Адрес *</label>
+                      <input id="event-location" type="text" required value={formData.location}
+                        onChange={(e) => { setFormData(prev => ({ ...prev, location: e.target.value })); clearPublicationError('location'); }}
+                        className={`input-field ${publicationErrors.location ? 'border-red-500 ring-1 ring-red-500' : ''}`}
+                        placeholder="Введите адрес проведения" />
+                      {publicationErrors.location && <p role="alert" data-publication-error="location" className="text-xs text-red-600 mt-1">{publicationErrors.location}</p>}
+                    </>}
                   </div>
                 </div>
 
@@ -982,8 +988,9 @@ const AdminDashboard: React.FC<AdminDashboardProps> = ({ section = 'events', emb
                 </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {([['audience', 'Для кого'], ['benefit', 'Цель и польза'], ['experts', 'Эксперты'], ['participants_qualifier', 'Точность прогноза участников'], ['price_terms', 'Условия стоимости'], ['venue_name', 'Площадка']] as const).map(([field, label]) =>
+                  {([['audience', 'Для кого'], ['benefit', 'Цель и польза'], ['experts', 'Эксперты'], ['participants_qualifier', 'Точность прогноза участников'], ['price_terms', 'Условия стоимости']] as const).map(([field, label]) =>
                     <label key={field} className="block text-sm">{label}<input className="input-field" value={formData[field] || ''} onChange={e => setFormData(prev => ({ ...prev, [field]: e.target.value }))} /></label>)}
+                  {formData.location !== 'Онлайн' && <label className="block text-sm">Площадка<input className="input-field" value={formData.venue_name || ''} onChange={e => setFormData(prev => ({ ...prev, venue_name: e.target.value }))} /></label>}
                   <label className="block text-sm">Ожидаемые участники<input className="input-field" type="number" min="0" value={formData.participants_expected ?? ''} onChange={e => setFormData(prev => ({ ...prev, participants_expected: e.target.value ? Number(e.target.value) : null }))} /></label>
                 </div>
                 <div>
